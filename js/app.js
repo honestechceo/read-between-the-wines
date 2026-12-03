@@ -74,6 +74,11 @@
       });
     });
   }
+  // Theme badge for the pick card.
+  function themeHTML() {
+    if (!CLUB.theme) return '';
+    return '<span class="theme-line"><span class="theme-tag">Theme</span> ' + esc(CLUB.theme) + (CLUB.themeNote ? '<span class="small muted" style="display:block;margin-top:2px">' + esc(CLUB.themeNote) + '</span>' : '') + '</span>';
+  }
   // Meetup line: date/time for everyone, location for members only.
   function meetupText() {
     var when = 'Date to be announced';
@@ -250,7 +255,7 @@
       '<div class="spice" id="spice">' + [0, 1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-s="' + n + '" class="' + (n && n <= spice ? 'on' : '') + '" aria-pressed="' + (n === spice) + '">' + (n ? n : 'Any') + '</button>'; }).join('') + '</div></div>' +
       '<div class="section"><button class="btn btn-red btn-block" id="go">Find my next read</button></div>' +
       (pick ? '<div class="section"><a class="card result" href="#/book/' + pick.id + '" style="text-decoration:none;color:inherit">' + cover(pick, 'sm') +
-        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span><span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '');
+        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span>' + themeHTML() + '<span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '');
     function go(e) {
       if (e) e.preventDefault();
       location.hash = searchHref(document.getElementById('q').value.trim(), sel, spice);
@@ -459,7 +464,7 @@
     return sb.rpc('get_meetup').then(function (r) {
       var m = r.data && r.data[0]; if (!m) return;
       if (m.book_key && byId(m.book_key)) CLUB.currentPickId = m.book_key;
-      CLUB.meetsAt = m.meets_at || null; CLUB.location = m.location || null;
+      CLUB.meetsAt = m.meets_at || null; CLUB.location = m.location || null; CLUB.theme = m.theme || null; CLUB.themeNote = m.theme_note || null;
     }).catch(function () {});
   }
   // On sign-out, forget this person's data on the device so the next person doesn't inherit it.
@@ -649,7 +654,7 @@
       '<div class="seg" role="tablist" style="margin-top:14px">' +
       '<button role="tab" aria-selected="' + (tab === 'club') + '" data-tab="club">' + ICON.lock + 'Club members</button>' +
       '<button role="tab" aria-selected="' + (tab === 'lounge') + '" data-tab="lounge">Open lounge</button></div>' +
-      (tab === 'club' && pick ? '<div class="card card-red" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow gold" style="font-size:10px">Next meetup</span><span style="font-family:var(--serif);font-size:22px;font-weight:600">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + ' · Pairing: ' + esc(pick.wine.name) + '</span><span class="small muted" id="rc"></span>' +
+      (tab === 'club' && pick ? '<div class="card card-red" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow gold" style="font-size:10px">Next meetup</span><span style="font-family:var(--serif);font-size:22px;font-weight:600">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + ' · Pairing: ' + esc(pick.wine.name) + '</span>' + themeHTML() + '<span class="small muted" id="rc"></span>' +
         '<div class="row" style="margin-top:6px">' + (me.member ? '<button class="btn btn-gold" style="flex:1" id="rsvp">RSVP</button>' : '') + '<a class="btn btn-ghost" style="flex:1" href="#/spin">Spin for next pick</a></div></div>' : '') +
       (!sb ? '<p class="note" style="margin-top:16px">The community needs an internet connection.</p>' :
         !canRead ? '<div class="section">' + (signedIn() ? '<div class="card" style="display:flex;flex-direction:column;gap:10px"><b>Members only</b><span class="small muted">This space is for Read Between the Wines book club members. Have the invite code?</span><a class="btn btn-gold" href="#/account">Enter invite code</a><a class="small" href="#/community?tab=lounge">Or join the open lounge →</a></div>' : needSignIn('The club room is for Read Between the Wines members. Sign in to enter.')) + '</div>' :
@@ -733,10 +738,13 @@
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="#/account" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">Moderator tools</h1></div>' +
       '<div class="section"><span class="eyebrow">Reported posts</span><div id="rq"><p class="small muted">Loading…</p></div></div>' +
-      '<div class="section"><span class="eyebrow">This month\u2019s pick &amp; meetup</span><form id="mf" class="card" style="display:flex;flex-direction:column;gap:8px">' +
+      '<div class="section"><span class="eyebrow">This month\u2019s pick, meetup &amp; theme</span><form id="mf" class="card" style="display:flex;flex-direction:column;gap:8px">' +
       '<label class="small muted" for="mb">Book</label><select class="field" id="mb">' + BOOKS.slice().sort(function (x, y) { return x.title.localeCompare(y.title); }).map(function (bk) { return '<option value="' + esc(bk.id) + '"' + (bk.id === CLUB.currentPickId ? ' selected' : '') + '>' + esc(bk.title) + ' \u2014 ' + esc(bk.author) + '</option>'; }).join('') + '</select>' +
       '<label class="small muted" for="mt">Date &amp; time</label><input class="field" id="mt" type="datetime-local">' +
       '<label class="small muted" for="ml2">Location (only members see this)</label><input class="field" id="ml2" maxlength="200" placeholder="e.g. Maria\u2019s house, 12 Oak St">' +
+      '<label class="small muted" for="mth">Theme (optional)</label><input class="field" id="mth" maxlength="80" list="themes" placeholder="Pick a suggestion or type your own">' +
+      '<datalist id="themes">' + ['Masquerade Night', 'Villain Era \u2014 dress as your favorite morally grey', 'Book Boyfriend Night', 'Red &amp; Black', 'Fae Court', 'Pajamas &amp; Pinot', 'Dress Like the Cover', 'Enemies-to-Lovers Debate Night', 'Spicy Scene Swap', 'Blind Date with a Book', 'Rom-Com Movie Night', 'Galentine\u2019s Brunch', 'Halloween: Dark Romance', 'Holiday Sweater &amp; Mulled Wine', 'Wine Tasting: Match the Pairing'].map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
+      '<label class="small muted" for="mtn">Theme details (optional)</label><input class="field" id="mtn" maxlength="300" placeholder="e.g. Wear a mask, bring a red wine">' +
       '<span class="small muted">Books come from the club tagging sheet. Add a book there first if it\u2019s not listed.</span>' +
       '<button class="btn btn-gold">Save meetup</button></form></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
@@ -747,14 +755,17 @@
       var mt = document.getElementById('mt'), ml = document.getElementById('ml2');
       if (CLUB.meetsAt) { var d = new Date(CLUB.meetsAt); if (!isNaN(d)) mt.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
       if (CLUB.location) ml.value = CLUB.location;
+      if (CLUB.theme) document.getElementById('mth').value = CLUB.theme;
+      if (CLUB.themeNote) document.getElementById('mtn').value = CLUB.themeNote;
     })();
     document.getElementById('mf').addEventListener('submit', function (e) {
       e.preventDefault();
       var book = document.getElementById('mb').value, t = document.getElementById('mt').value, place = document.getElementById('ml2').value;
+      var th = document.getElementById('mth').value, thn = document.getElementById('mtn').value;
       var at = t ? new Date(t).toISOString() : null;
-      sb.rpc('admin_set_meetup', { book: book, at: at, place: place }).then(function (r) {
+      sb.rpc('admin_set_meetup', { book: book, at: at, place: place, theme_name: th, theme_details: thn }).then(function (r) {
         if (r.error) { toast(errText(r.error)); return; }
-        CLUB.currentPickId = book; CLUB.meetsAt = at; CLUB.location = place.trim() || null;
+        CLUB.currentPickId = book; CLUB.meetsAt = at; CLUB.location = place.trim() || null; CLUB.theme = th.trim() || null; CLUB.themeNote = thn.trim() || null;
         toast('Meetup saved');
       });
     });

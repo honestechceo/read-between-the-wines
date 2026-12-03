@@ -178,3 +178,7 @@ details.cw p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .spine:hover, .spine:focus-visible { transform: translateY(-6px); transition: transform .15s; }
 .case-empty { flex: 1; text-align: center; font-size: 12px; color: #BFAE9C; align-self: center; padding: 0 6px; }
 .plank { height: 14px; margin: 0 -12px; background: linear-gradient(180deg, #7A4A22, #4A2A14 70%, #2A160C); box-shadow: 0 4px 6px rgba(0,0,0,.5); border-radius: 2px; }
+
+/* Meetup theme */
+.theme-line { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--cream); margin-top: 2px; }
+.theme-tag { display: inline-block; font-family: var(--sans); font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--bg); background: var(--gold); border-radius: 6px; padding: 2px 6px; vertical-align: 2px; }

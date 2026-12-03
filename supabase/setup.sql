@@ -390,3 +390,27 @@ end;
 $$;
 revoke all on function public.admin_set_meetup(text, timestamptz, text) from public, anon;
 grant execute on function public.admin_set_meetup(text, timestamptz, text) to authenticated;
+
+-- Meetup themes (public), e.g. "Masquerade Night" + "Wear a mask".
+alter table public.meetup add column if not exists theme text check (char_length(theme) <= 80);
+alter table public.meetup add column if not exists theme_note text check (char_length(theme_note) <= 300);
+drop function if exists public.get_meetup();
+create function public.get_meetup()
+returns table (book_key text, meets_at timestamptz, location text, theme text, theme_note text)
+language sql stable security definer set search_path = public as $$
+  select m.book_key, m.meets_at, case when private.is_member() then m.location else null end, m.theme, m.theme_note
+  from meetup m where m.id = 1;
+$$;
+revoke all on function public.get_meetup() from public;
+grant execute on function public.get_meetup() to anon, authenticated;
+drop function if exists public.admin_set_meetup(text, timestamptz, text);
+create or replace function public.admin_set_meetup(book text, at timestamptz, place text, theme_name text default null, theme_details text default null) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not private.is_admin() then raise exception 'Admins only.'; end if;
+  update meetup set book_key = nullif(trim(book), ''), meets_at = at, location = nullif(trim(place), ''),
+    theme = nullif(trim(theme_name), ''), theme_note = nullif(trim(theme_details), ''), updated_at = now() where id = 1;
+end;
+$$;
+revoke all on function public.admin_set_meetup(text, timestamptz, text, text, text) from public, anon;
+grant execute on function public.admin_set_meetup(text, timestamptz, text, text, text) to authenticated;
