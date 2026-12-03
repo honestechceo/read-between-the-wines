@@ -1,5 +1,5 @@
 // Offline support: keeps the app shell on the phone. Bump VERSION on every release.
-var VERSION = 'rbtw-v6';
+var VERSION = 'rbtw-v7';
 var SHELL = ['./', 'index.html', 'css/styles.css', 'js/config.js', 'js/data.js', 'js/app.js',
   'manifest.webmanifest', 'icons/logo.png', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

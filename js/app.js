@@ -412,12 +412,28 @@
     (added ? sb.from('shelves').upsert({ book_key: id, meta: meta }) : sb.from('shelves').delete().eq('book_key', id)).then(function () {});
   }
 
+  // Password box with a Show/Hide button.
+  function pwField(id, label, autocomplete) {
+    return '<label class="small muted" for="' + id + '">' + label + '</label>' +
+      '<div class="pw-wrap"><input class="field" id="' + id + '" type="password" minlength="8" required autocomplete="' + autocomplete + '">' +
+      '<button type="button" class="pw-toggle" data-pw="' + id + '" aria-label="Show password" aria-pressed="false">Show</button></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pw]'); if (!b) return;
+    var inp = document.getElementById(b.getAttribute('data-pw')); if (!inp) return;
+    var show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Hide' : 'Show';
+    b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+
   V.account = function () {
     if (!sb) { view.innerHTML = '<h1 class="h-page">Account</h1><p class="note" style="margin-top:14px">Accounts need an internet connection. Try again when you’re online.</p>'; return; }
     if (recovering) {
-      view.innerHTML = '<h1 class="h-page">Set a new password</h1><form class="section" id="np"><label class="small muted" for="pw">New password (8+ characters)</label><input class="field" id="pw" type="password" minlength="8" required autocomplete="new-password"><button class="btn btn-gold">Save password</button><p class="small" id="msg" role="alert"></p></form>';
+      view.innerHTML = '<h1 class="h-page">Set a new password</h1><form class="section" id="np">' + pwField('pw', 'New password (8+ characters)', 'new-password') + '<button class="btn btn-gold">Save password</button><p class="small" id="msg" role="alert"></p></form>';
       document.getElementById('np').addEventListener('submit', function (e) {
         e.preventDefault();
+        if (document.getElementById('pw').value.length < 8) { document.getElementById('msg').textContent = 'Password needs at least 8 characters.'; return; }
         sb.auth.updateUser({ password: document.getElementById('pw').value }).then(function (r) {
           if (r.error) { document.getElementById('msg').textContent = errText(r.error); return; }
           recovering = false; toast('Password updated'); V.account();
@@ -427,28 +443,40 @@
     }
     if (!me.user) {
       var mode = parseHash().q.mode === 'signup' ? 'signup' : 'signin';
+      if (parseHash().q.mode === 'forgot') {
+        view.innerHTML =
+          '<div class="row"><a class="icon-btn" href="#/account" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">Forgot password</h1></div>' +
+          '<form class="section" id="ff" novalidate><p class="small muted" style="margin:0">Enter the email you signed up with and we\u2019ll send you a link to set a new password.</p>' +
+          '<label class="small muted" for="em">Email</label><input class="field" id="em" type="email" required autocomplete="email">' +
+          '<button class="btn btn-gold btn-block">Send reset link</button><p class="small" id="msg" role="alert" style="margin:0;color:var(--gold)"></p>' +
+          '<a class="small" href="#/account">Back to sign in</a></form>';
+        document.getElementById('ff').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var em = document.getElementById('em').value.trim(), m = document.getElementById('msg');
+          if (!/^\S+@\S+\.\S+$/.test(em)) { m.textContent = 'Enter a valid email.'; return; }
+          var btn = this.querySelector('.btn-gold'); btn.disabled = true;
+          sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }).then(function (r) {
+            btn.disabled = false;
+            m.textContent = r.error ? errText(r.error) : 'If that email has an account, a reset link is on its way. Check your inbox (and spam).';
+          });
+        });
+        return;
+      }
       view.innerHTML =
         '<div class="brand"><img src="icons/logo.png" alt="Read Between the Wines Book Club logo"><div><div class="club">Your account</div><div class="name">' + (mode === 'signup' ? 'Join us' : 'Welcome back') + '</div></div></div>' +
         '<div class="seg" style="margin-top:18px"><button data-mode="signin" aria-selected="' + (mode === 'signin') + '">Sign in</button><button data-mode="signup" aria-selected="' + (mode === 'signup') + '">Create account</button></div>' +
         '<form class="section" id="af" novalidate>' +
         (mode === 'signup' ? '<label class="small muted" for="dn">Display name (shown on your posts)</label><input class="field" id="dn" maxlength="40" required autocomplete="nickname">' : '') +
         '<label class="small muted" for="em">Email</label><input class="field" id="em" type="email" required autocomplete="email">' +
-        '<label class="small muted" for="pw">Password' + (mode === 'signup' ? ' (8+ characters)' : '') + '</label><input class="field" id="pw" type="password" minlength="8" required autocomplete="' + (mode === 'signup' ? 'new-password' : 'current-password') + '">' +
+        pwField('pw', 'Password' + (mode === 'signup' ? ' (8+ characters)' : ''), mode === 'signup' ? 'new-password' : 'current-password') +
+        (mode === 'signin' ? '<a class="small" href="#/account?mode=forgot" style="align-self:flex-end;margin:-8px 0 -4px;padding:12px 0 12px 16px">Forgot password?</a>' : '') +
         (mode === 'signup' ? '<label class="small muted" for="bd">Date of birth (you must be ' + CFG.minAge + '+; we don’t store it)</label><input class="field" id="bd" type="date" required>' +
           '<label class="small muted row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="ok" style="margin-top:3px"> <span>I agree to keep it kind: no harassment, hate or spam, mark spoilers, and respect the members-only space.</span></label>' : '') +
         '<button class="btn btn-gold btn-block">' + (mode === 'signup' ? 'Create account' : 'Sign in') + '</button>' +
         '<p class="small" id="msg" role="alert" style="margin:0;color:var(--gold)"></p>' +
-        (mode === 'signin' ? '<button type="button" class="btn btn-ghost" id="forgot">Forgot password?</button>' : '') + '</form>';
+        '</form>';
       view.querySelector('.seg').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) location.hash = '#/account?mode=' + b.getAttribute('data-mode'); });
       var msg = document.getElementById('msg');
-      var fg = document.getElementById('forgot');
-      if (fg) fg.addEventListener('click', function () {
-        var em = document.getElementById('em').value.trim();
-        if (!em) { msg.textContent = 'Type your email above first.'; return; }
-        sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }).then(function (r) {
-          msg.textContent = r.error ? errText(r.error) : 'Check your email for a reset link.';
-        });
-      });
       document.getElementById('af').addEventListener('submit', function (e) {
         e.preventDefault();
         var em = document.getElementById('em').value.trim(), pw = document.getElementById('pw').value;
