@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Read Between the Wines</title>
+  <meta name="description" content="Find your next read by trope, spice level and mood — with a wine pairing for every book. From the Read Between the Wines book club.">
+  <meta name="theme-color" content="#0E0A0B">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RBTW">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Manrope:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <main id="view" class="view" tabindex="-1"></main>
+    <nav class="tabbar" aria-label="Main">
+      <a href="#/" data-tab="discover">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 13v7M8 21h8"/></svg>Discover</a>
+      <a href="#/search" data-tab="search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search</a>
+      <a href="#/spin" data-tab="spin">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 2h4v5c0 1 3 2 3 6v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-8c0-4 3-5 3-6z"/></svg>Spin</a>
+      <a href="#/community" data-tab="community">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Community</a>
+      <a href="#/shelf" data-tab="shelf">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4z"/></svg>My shelf</a>
+    </nav>
+  </div>
+
+  <div id="agegate" class="agegate" hidden>
+    <div class="agegate-card" role="dialog" aria-modal="true" aria-labelledby="ag-title">
+      <img src="icons/logo.png" alt="Read Between the Wines Book Club logo" width="140" height="140">
+      <h1 id="ag-title">Welcome, darling.</h1>
+      <p>This app talks about spicy books and wine, so it's for adults only. Are you 21 or older?</p>
+      <button class="btn btn-gold" id="ag-yes">Yes, I'm 21+</button>
+      <a class="btn btn-ghost" href="https://www.google.com">No, take me back</a>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

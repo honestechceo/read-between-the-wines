@@ -1,0 +1,16 @@
+{
+  "name": "Read Between the Wines",
+  "short_name": "RBTW",
+  "description": "Find your next read by trope, spice level and mood — with a wine pairing for every book.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E0A0B",
+  "theme_color": "#0E0A0B",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
