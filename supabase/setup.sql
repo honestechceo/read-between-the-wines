@@ -362,3 +362,31 @@ alter table public.shelves add column if not exists status text not null default
 alter table public.shelves drop constraint if exists shelves_status_check;
 alter table public.shelves add constraint shelves_status_check check (status in ('want', 'reading', 'read'));
 alter table public.shelves add column if not exists finished_at timestamptz;
+
+-- This month's pick + meetup. Everyone sees the book and date; only members see the location.
+create table if not exists public.meetup (
+  id int primary key default 1 check (id = 1),
+  book_key text check (char_length(book_key) <= 80),
+  meets_at timestamptz,
+  location text check (char_length(location) <= 200),
+  updated_at timestamptz not null default now()
+);
+insert into public.meetup (id) values (1) on conflict (id) do nothing;
+alter table public.meetup enable row level security;
+create or replace function public.get_meetup()
+returns table (book_key text, meets_at timestamptz, location text)
+language sql stable security definer set search_path = public as $$
+  select m.book_key, m.meets_at, case when private.is_member() then m.location else null end
+  from meetup m where m.id = 1;
+$$;
+revoke all on function public.get_meetup() from public;
+grant execute on function public.get_meetup() to anon, authenticated;
+create or replace function public.admin_set_meetup(book text, at timestamptz, place text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not private.is_admin() then raise exception 'Admins only.'; end if;
+  update meetup set book_key = nullif(trim(book), ''), meets_at = at, location = nullif(trim(place), ''), updated_at = now() where id = 1;
+end;
+$$;
+revoke all on function public.admin_set_meetup(text, timestamptz, text) from public, anon;
+grant execute on function public.admin_set_meetup(text, timestamptz, text) to authenticated;

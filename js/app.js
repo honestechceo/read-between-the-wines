@@ -74,6 +74,16 @@
       });
     });
   }
+  // Meetup line: date/time for everyone, location for members only.
+  function meetupText() {
+    var when = 'Date to be announced';
+    if (CLUB.meetsAt) {
+      var d = new Date(CLUB.meetsAt);
+      if (!isNaN(d)) when = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' \u00b7 ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    }
+    var where = CLUB.location || (CLUB.meetsAt ? 'Location shared with members' : '');
+    return when + (where ? ' \u00b7 ' + where : '');
+  }
   function spiceDots(n) {
     var out = ''; for (var i = 1; i <= 5; i++) out += i <= n ? '●' : '○';
     return '<span class="peppers" aria-label="Spice ' + n + ' of 5">Spice ' + out + '</span>';
@@ -240,7 +250,7 @@
       '<div class="spice" id="spice">' + [0, 1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-s="' + n + '" class="' + (n && n <= spice ? 'on' : '') + '" aria-pressed="' + (n === spice) + '">' + (n ? n : 'Any') + '</button>'; }).join('') + '</div></div>' +
       '<div class="section"><button class="btn btn-red btn-block" id="go">Find my next read</button></div>' +
       (pick ? '<div class="section"><a class="card result" href="#/book/' + pick.id + '" style="text-decoration:none;color:inherit">' + cover(pick, 'sm') +
-        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(CLUB.meetup) + '</span><span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '');
+        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span><span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '');
     function go(e) {
       if (e) e.preventDefault();
       location.hash = searchHref(document.getElementById('q').value.trim(), sel, spice);
@@ -444,6 +454,14 @@
     return m;
   }
   function signedIn() { return !!(sb && me.user); }
+  function loadMeetup() {
+    if (!sb) return Promise.resolve();
+    return sb.rpc('get_meetup').then(function (r) {
+      var m = r.data && r.data[0]; if (!m) return;
+      if (m.book_key && byId(m.book_key)) CLUB.currentPickId = m.book_key;
+      CLUB.meetsAt = m.meets_at || null; CLUB.location = m.location || null;
+    }).catch(function () {});
+  }
   // On sign-out, forget this person's data on the device so the next person doesn't inherit it.
   function clearPersonal() { me = { user: null, member: false, admin: false, name: '' }; store('shelf', []); store('shelfMap', {}); store('finished', {}); store('extMeta', {}); }
   function needSignIn(msg) {
@@ -631,7 +649,7 @@
       '<div class="seg" role="tablist" style="margin-top:14px">' +
       '<button role="tab" aria-selected="' + (tab === 'club') + '" data-tab="club">' + ICON.lock + 'Club members</button>' +
       '<button role="tab" aria-selected="' + (tab === 'lounge') + '" data-tab="lounge">Open lounge</button></div>' +
-      (tab === 'club' && pick ? '<div class="card card-red" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow gold" style="font-size:10px">Next meetup</span><span style="font-family:var(--serif);font-size:22px;font-weight:600">' + esc(pick.title) + '</span><span class="small muted">' + esc(CLUB.meetup) + ' · Pairing: ' + esc(pick.wine.name) + '</span><span class="small muted" id="rc"></span>' +
+      (tab === 'club' && pick ? '<div class="card card-red" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow gold" style="font-size:10px">Next meetup</span><span style="font-family:var(--serif);font-size:22px;font-weight:600">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + ' · Pairing: ' + esc(pick.wine.name) + '</span><span class="small muted" id="rc"></span>' +
         '<div class="row" style="margin-top:6px">' + (me.member ? '<button class="btn btn-gold" style="flex:1" id="rsvp">RSVP</button>' : '') + '<a class="btn btn-ghost" style="flex:1" href="#/spin">Spin for next pick</a></div></div>' : '') +
       (!sb ? '<p class="note" style="margin-top:16px">The community needs an internet connection.</p>' :
         !canRead ? '<div class="section">' + (signedIn() ? '<div class="card" style="display:flex;flex-direction:column;gap:10px"><b>Members only</b><span class="small muted">This space is for Read Between the Wines book club members. Have the invite code?</span><a class="btn btn-gold" href="#/account">Enter invite code</a><a class="small" href="#/community?tab=lounge">Or join the open lounge →</a></div>' : needSignIn('The club room is for Read Between the Wines members. Sign in to enter.')) + '</div>' :
@@ -643,7 +661,7 @@
       var b = e.target.closest('[data-tab]'); if (b) location.hash = '#/community?tab=' + b.getAttribute('data-tab');
     });
     if (!sb) return;
-    var ek = 'meetup:' + CLUB.currentPickId;
+    var ek = ('meetup:' + CLUB.currentPickId + ':' + (CLUB.meetsAt || '')).slice(0, 80);
     var rc = document.getElementById('rc');
     if (rc) sb.rpc('rsvp_count', { key: ek }).then(function (r) { if (!r.error && rc.isConnected) rc.textContent = r.data + ' going'; });
     var rb = document.getElementById('rsvp');
@@ -715,10 +733,31 @@
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="#/account" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">Moderator tools</h1></div>' +
       '<div class="section"><span class="eyebrow">Reported posts</span><div id="rq"><p class="small muted">Loading…</p></div></div>' +
+      '<div class="section"><span class="eyebrow">This month\u2019s pick &amp; meetup</span><form id="mf" class="card" style="display:flex;flex-direction:column;gap:8px">' +
+      '<label class="small muted" for="mb">Book</label><select class="field" id="mb">' + BOOKS.slice().sort(function (x, y) { return x.title.localeCompare(y.title); }).map(function (bk) { return '<option value="' + esc(bk.id) + '"' + (bk.id === CLUB.currentPickId ? ' selected' : '') + '>' + esc(bk.title) + ' \u2014 ' + esc(bk.author) + '</option>'; }).join('') + '</select>' +
+      '<label class="small muted" for="mt">Date &amp; time</label><input class="field" id="mt" type="datetime-local">' +
+      '<label class="small muted" for="ml2">Location (only members see this)</label><input class="field" id="ml2" maxlength="200" placeholder="e.g. Maria\u2019s house, 12 Oak St">' +
+      '<span class="small muted">Books come from the club tagging sheet. Add a book there first if it\u2019s not listed.</span>' +
+      '<button class="btn btn-gold">Save meetup</button></form></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
       '<form id="cf" class="row"><label class="sr-only" for="ic">Invite code</label><input class="field" id="ic" autocomplete="off"><button class="btn btn-gold">Save</button></form></div></div>' +
       '<div class="section"><span class="eyebrow">Readers</span><span class="small muted">Moderators can review reports, change the invite code, and manage members and other moderators.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
     sb.rpc('admin_get_invite_code').then(function (r) { var i = document.getElementById('ic'); if (i && !r.error) i.value = r.data; });
+    (function () {
+      var mt = document.getElementById('mt'), ml = document.getElementById('ml2');
+      if (CLUB.meetsAt) { var d = new Date(CLUB.meetsAt); if (!isNaN(d)) mt.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+      if (CLUB.location) ml.value = CLUB.location;
+    })();
+    document.getElementById('mf').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var book = document.getElementById('mb').value, t = document.getElementById('mt').value, place = document.getElementById('ml2').value;
+      var at = t ? new Date(t).toISOString() : null;
+      sb.rpc('admin_set_meetup', { book: book, at: at, place: place }).then(function (r) {
+        if (r.error) { toast(errText(r.error)); return; }
+        CLUB.currentPickId = book; CLUB.meetsAt = at; CLUB.location = place.trim() || null;
+        toast('Meetup saved');
+      });
+    });
     document.getElementById('cf').addEventListener('submit', function (e) {
       e.preventDefault();
       sb.rpc('admin_set_invite_code', { code: document.getElementById('ic').value }).then(function (r) { toast(r.error ? errText(r.error) : 'Invite code saved'); });
@@ -928,14 +967,14 @@
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
         if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + (location.hash || '#/account'));
         setTimeout(function () {
-          refreshMe().then(syncShelf).then(function () {
+          refreshMe().then(syncShelf).then(loadMeetup).then(function () {
             var n = parseHash().path.split('/')[1] || '';
             if (['community', 'account', 'admin', 'shelf'].indexOf(n) >= 0) route();
           });
         }, 0);
       }
     });
-    refreshMe().then(syncShelf).then(function () { if (me.user) route(); });
+    refreshMe().then(syncShelf).then(loadMeetup).then(function () { route(); });
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
