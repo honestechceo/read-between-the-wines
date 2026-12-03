@@ -356,3 +356,9 @@ end;
 $$;
 revoke all on function public.admin_set_moderator(uuid, boolean) from public, anon;
 grant execute on function public.admin_set_moderator(uuid, boolean) to authenticated;
+
+-- Reading status for the bookcase: want to read / reading / read.
+alter table public.shelves add column if not exists status text not null default 'want';
+alter table public.shelves drop constraint if exists shelves_status_check;
+alter table public.shelves add constraint shelves_status_check check (status in ('want', 'reading', 'read'));
+alter table public.shelves add column if not exists finished_at timestamptz;

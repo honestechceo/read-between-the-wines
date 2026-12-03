@@ -13,7 +13,7 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **Accounts (Supabase).** Sign up with a 21+ birthdate check (birthdate not stored), sign in, password reset, delete account.
 - **Community.** Open lounge for everyone; members-only club room unlocked with the club invite code. Spoiler tags, report, block, delete. Posts auto-hide after 3 reports until a moderator reviews them.
 - **Moderator tools.** Report queue (keep/remove), invite code, member list.
-- **My shelf.** Synced across devices when signed in.
+- **My bookcase.** Mark books Want to read / Reading / Read. Read books stand as spines on wooden shelves between bookends; synced across devices when signed in.
 - **Trope voting.** Readers vote on which tropes fit any book; totals are public.
 - **RSVPs** for the club meetup.
 - **21+ age gate.**

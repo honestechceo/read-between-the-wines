@@ -32,15 +32,47 @@
     if (spice) p.push('s=' + spice);
     return '#/search' + (p.length ? '?' + p.join('&') : '');
   }
-  function shelf() { return store('shelf') || []; }
+  // Reading status per book: 'want' | 'reading' | 'read'. Older versions stored a plain list (all 'want').
+  function shelfMap() {
+    var m = store('shelfMap');
+    if (!m) { m = {}; (store('shelf') || []).forEach(function (id) { m[id] = 'want'; }); store('shelfMap', m); }
+    return m;
+  }
+  function shelf() { return Object.keys(shelfMap()); }
+  function statusOf(id) { return shelfMap()[id] || null; }
   var extSeen = {}; // books from the full library seen this visit, by id
+  var STATUS_LABEL = { want: 'Want to read', reading: 'Reading', read: 'Read' };
+  function setStatus(id, status) {
+    var m = shelfMap();
+    if (status && extSeen[id]) { var meta = store('extMeta') || {}; meta[id] = extSeen[id]; store('extMeta', meta); }
+    if (status) { m[id] = status; if (status === 'read') { var f = store('finished') || {}; f[id] = f[id] || new Date().toISOString(); store('finished', f); } }
+    else delete m[id];
+    store('shelfMap', m);
+    if (typeof cloudShelf === 'function') cloudShelf(id, status);
+  }
   function toggleShelf(id) {
-    var s = shelf(), i = s.indexOf(id);
-    if (i < 0 && extSeen[id]) { var meta = store('extMeta') || {}; meta[id] = extSeen[id]; store('extMeta', meta); }
-    if (i >= 0) { s.splice(i, 1); toast('Removed from your shelf'); } else { s.push(id); toast('Saved to your shelf'); }
-    store('shelf', s);
-    if (typeof cloudShelf === 'function') cloudShelf(id, i < 0);
-    return i < 0;
+    var on = !statusOf(id);
+    setStatus(id, on ? 'want' : null);
+    toast(on ? 'Added to Want to read' : 'Removed from your shelf');
+    return on;
+  }
+  // Want to read / Reading / Read buttons for a book page.
+  function statusRow(id) {
+    var cur = statusOf(id);
+    return '<div class="status-row" role="group" aria-label="Reading status">' + ['want', 'reading', 'read'].map(function (k) {
+      return '<button type="button" data-status="' + k + '" aria-pressed="' + (cur === k) + '">' + (cur === k ? '\u2713 ' : '') + STATUS_LABEL[k] + '</button>';
+    }).join('') + '</div>' + (cur ? '<button type="button" class="link-btn" data-status="">Remove from my shelf</button>' : '');
+  }
+  function bindStatus(id, rerender) {
+    Array.prototype.forEach.call(view.querySelectorAll('[data-status]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-status') || null;
+        if (k && statusOf(id) === k) return;
+        setStatus(id, k);
+        toast(k === 'read' ? 'Added to your bookcase' : k ? 'Marked as ' + STATUS_LABEL[k] : 'Removed from your shelf');
+        rerender();
+      });
+    });
   }
   function spiceDots(n) {
     var out = ''; for (var i = 1; i <= 5; i++) out += i <= n ? '●' : '○';
@@ -280,18 +312,17 @@
   V.book = function (q, id) {
     var b = byId(id);
     if (!b) { view.innerHTML = '<div class="empty"><h2>Book not found</h2><a href="#/">Back to Discover</a></div>'; return; }
-    var isSaved = shelf().indexOf(b.id) >= 0;
     view.innerHTML =
-      '<div class="row between"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a>' +
-      '<button class="icon-btn" id="sv" aria-label="' + (isSaved ? 'Remove from shelf' : 'Save to shelf') + '" style="color:var(--gold)">' + (isSaved ? ICON.saved : ICON.save) + '</button></div>' +
+      '<div class="row"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a></div>' +
       '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
       '<div class="chips" style="margin-top:16px">' + b.tropes.map(function (t) { return '<a class="tag" style="text-decoration:none;color:var(--cream)" href="' + searchHref('', [t], 0) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
+      '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
       '<details class="cw" style="margin-top:14px"><summary>Content warnings <span style="color:var(--gold)">Show</span></summary><p>' + esc(b.warnings) + '</p></details>' +
       '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Pour while you read</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(b.wine.name) + ' · ' + esc(b.wine.style) + '</div><div class="small muted">' + esc(b.wine.why) + '</div></div></div>' +
       '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
       '<a class="card card-red row between" style="margin-top:14px;text-decoration:none;color:var(--cream)" href="#/community">Discuss this book <span style="color:var(--gold)">→</span></a>' +
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
-    document.getElementById('sv').addEventListener('click', function () { toggleShelf(b.id); V.book(q, id); });
+    bindStatus(b.id, function () { V.book(q, id); });
     loadCovers();
   };
 
@@ -302,14 +333,14 @@
     fetch('https://www.googleapis.com/books/v1/volumes/' + encodeURIComponent(gid)).then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (v) {
       if (!el.isConnected) return;
       var b = gbBook(v); extSeen[b.id] = b;
-      var wine = suggestWine(b), isSaved = shelf().indexOf(b.id) >= 0;
+      var wine = suggestWine(b);
       var desc = plainText(b.desc);
       el.innerHTML =
-        '<div class="row between"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a>' +
-        '<button class="icon-btn" id="sv" aria-label="' + (isSaved ? 'Remove from shelf' : 'Save to shelf') + '" style="color:var(--gold)">' + (isSaved ? ICON.saved : ICON.save) + '</button></div>' +
+        '<div class="row"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a></div>' +
         '<div class="book-head">' + extCover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:26px;line-height:1.05">' + esc(b.title) + '</h1>' +
         '<span class="small muted"><a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + (b.year ? ' · ' + esc(b.year) : '') + (b.pages ? ' · ' + b.pages + ' pages' : '') + '</span>' +
         '<span class="small" style="color:var(--gold)">Spice: not rated yet</span></div></div>' +
+        '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
         (desc ? '<details class="cw" style="margin-top:14px"><summary>About this book <span style="color:var(--gold)">Read</span></summary><p style="white-space:pre-line">' + esc(desc.length > 1200 ? desc.slice(0, 1200) + '…' : desc) + '</p></details>' : '') +
         '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Suggested pairing</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(wine.name) + ' · ' + esc(wine.style) + '</div><div class="small muted">' + esc(wine.why) + '</div></div></div>' +
         '<div class="section"><span class="eyebrow">Help tag this book \u00b7 which tropes fit?</span><div class="chips" id="vote">' +
@@ -317,7 +348,7 @@
         '<p class="small muted" style="margin:0" id="vnote">' + (signedIn() ? 'Tap every trope that fits. Numbers show how many readers agree.' : 'Numbers show how many readers agree. <a href="#/account">Sign in</a> to add your votes.') + '</p></div>' +
         '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
         '<p class="disclosure">Book details from Google Books. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
-      document.getElementById('sv').addEventListener('click', function () { toggleShelf(b.id); V.ext(q, gid); });
+      bindStatus(b.id, function () { V.ext(q, gid); });
       var voteBox = document.getElementById('vote'), mine = [];
       function paintVotes(tally) {
         Array.prototype.forEach.call(voteBox.querySelectorAll('[data-t]'), function (c) {
@@ -349,17 +380,56 @@
     }).catch(function () { if (el.isConnected) el.innerHTML = '<div class="empty"><h2>Couldn’t load this book</h2><p>Check your connection and try again.</p><a href="#/search">Back to search</a></div>'; });
   };
 
+  /* ---------- My shelf: the bookcase ---------- */
+  var SPINE_COLORS = ['#7A0E1E', '#4A0A14', '#2B2324', '#13251F', '#5C1F3A', '#6E4A16', '#1F2A44', '#3B1020', '#C41E3A'];
+  function hash(str) { var h = 0; for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); }
+  function bookFor(id, meta) { return id.indexOf('gb:') === 0 ? meta[id] : byId(id); }
+  function bookHref(b) { return b.gid ? '#/ext/' + esc(b.gid) : '#/book/' + b.id; }
+  var BOOKEND_L = '<svg class="bookend" viewBox="0 0 30 124" aria-hidden="true"><defs><linearGradient id="beg" x1="0" x2="1"><stop offset="0" stop-color="#2A040B"/><stop offset=".45" stop-color="#A3122E"/><stop offset="1" stop-color="#2A040B"/></linearGradient><linearGradient id="bef" x1="0" x2="1"><stop offset="0" stop-color="#8C6420"/><stop offset=".5" stop-color="#F3D27A"/><stop offset="1" stop-color="#8C6420"/></linearGradient></defs><path d="M11 6h8v28c0 5 10 9 10 20v64a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V54c0-11 10-15 10-20z" fill="url(#beg)" stroke="#E0B04A"/><path d="M10 0h10v18H10z" fill="url(#bef)"/><rect x="4" y="66" width="22" height="26" rx="2" fill="#F6EAD3" stroke="#E0B04A"/><path d="M15 85c-2.5-1.6-3.4-2.5-3.4-3.4a1.4 1.4 0 0 1 3.4-.5a1.4 1.4 0 0 1 3.4.5c0 .9-.9 1.8-3.4 3.4z" fill="#C41E3A"/><path d="M7 58c0-6 4-9 6-12v66H9a2 2 0 0 1-2-2z" fill="#fff" opacity=".12"/></svg>';
+  var BOOKEND_R = '<svg class="bookend" viewBox="0 0 34 124" aria-hidden="true"><defs><linearGradient id="ber" x1="0" x2="1"><stop offset="0" stop-color="#8C6420"/><stop offset=".55" stop-color="#F3D27A"/><stop offset="1" stop-color="#6E4A16"/></linearGradient></defs><path d="M2 124V30C2 14 14 4 30 4h2v120z" fill="url(#ber)" stroke="#5A3E12"/><path d="M8 124V34C8 20 18 11 30 10" fill="none" stroke="#5A3E12" stroke-width=".8" opacity=".6"/><path d="M19 52c-6-4-8-6-8-8.5a3.5 3.5 0 0 1 8-1.2a3.5 3.5 0 0 1 8 1.2c0 2.5-2 4.5-8 8.5z" fill="#7A0E1E" stroke="#5A3E12" stroke-width=".6"/><text x="19" y="78" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="7" font-weight="700" fill="#4A2E0A" transform="rotate(-90 19 78)">RBTW</text></svg>';
+  function spine(b, id) {
+    var h = hash(id), color = SPINE_COLORS[h % SPINE_COLORS.length];
+    var height = 104 + (h % 5) * 7, width = 26 + (h >> 3) % 4 * 4;
+    var light = color === '#C41E3A' || color === '#6E4A16';
+    return '<a class="spine" href="' + bookHref(b) + '" title="' + esc(b.title) + '" style="height:' + height + 'px;width:' + width + 'px;background:' + color + ';color:' + (light ? '#F6EAD3' : '#E0B04A') + '"><span>' + esc(b.title) + '</span></a>';
+  }
   V.shelf = function () {
-    var meta = store('extMeta') || {};
-    var ids = shelf(), books = ids.map(function (id) { return id.indexOf('gb:') === 0 ? meta[id] : byId(id); }).filter(Boolean);
-    view.innerHTML = '<h1 class="h-page">My shelf</h1>' +
-      (books.length ? '<div class="list" style="margin-top:16px">' + books.map(function (b) {
-        if (b.gid) return '<a class="card result" href="#/ext/' + esc(b.gid) + '" style="text-decoration:none;color:inherit">' + extCover(b, 'sm') + '<div class="info"><span class="title">' + esc(b.title) + '</span><span class="small muted">' + esc(b.author) + '</span><span class="small" style="color:var(--gold)">Not tagged yet</span><span class="small muted">Pair with ' + esc(suggestWine(b).name) + '</span></div></a>';
-        return '<a class="card result" href="#/book/' + b.id + '" style="text-decoration:none;color:inherit">' + cover(b, 'sm') + '<div class="info"><span class="title">' + esc(b.title) + '</span><span class="small muted">' + esc(b.author) + '</span>' + spiceDots(b.spice) + '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span></div></a>';
-      }).join('') + '</div>' : '<div class="empty"><h2>Your shelf is empty</h2><p>Tap “+ Shelf” on any book to save it for later.</p><a class="btn btn-gold" href="#/search">Browse books</a></div>') +
-      (signedIn() ? '<p class="small muted" style="margin-top:20px">Synced to your account \u2014 it follows you to every device.</p>' : '<p class="note" style="margin-top:20px">Saved on this device. <a href="#/account">Sign in</a> to keep your shelf on every device.</p>');
+    var meta = store('extMeta') || {}, m = shelfMap(), fin = store('finished') || {};
+    function list(status) {
+      return Object.keys(m).filter(function (k) { return m[k] === status; }).map(function (k) { return { id: k, b: bookFor(k, meta) }; }).filter(function (x) { return x.b; });
+    }
+    var read = list('read').sort(function (x, y) { return String(fin[x.id] || '').localeCompare(String(fin[y.id] || '')); });
+    var reading = list('reading'), want = list('want');
+    var year = String(new Date().getFullYear());
+    var thisYear = read.filter(function (x) { return String(fin[x.id] || '').indexOf(year) === 0; }).length;
+    // Fit spines per shelf to the screen width.
+    var inner = Math.min(560, window.innerWidth) - 40 - 24 - 72;
+    var perRow = Math.max(4, Math.floor(inner / 36));
+    var rows = []; for (var i = 0; i < read.length; i += perRow) rows.push(read.slice(i, i + perRow));
+    if (!rows.length) rows.push([]);
+    function card(x) {
+      var b = x.b;
+      return '<a class="card result" href="' + bookHref(b) + '" style="text-decoration:none;color:inherit">' + (b.gid ? extCover(b, 'sm') : cover(b, 'sm')) +
+        '<div class="info"><span class="title">' + esc(b.title) + '</span><span class="small muted">' + esc(b.author) + '</span>' +
+        (b.gid ? '' : spiceDots(b.spice)) + '<span class="small muted">Pair with ' + esc(b.gid ? suggestWine(b).name : b.wine.name) + '</span></div></a>';
+    }
+    view.innerHTML =
+      '<div class="row between"><h1 class="h-page">My bookcase</h1>' + (signedIn() ? '' : '<a class="small" href="#/account">Sign in to sync</a>') + '</div>' +
+      '<p class="small muted" style="margin:4px 0 0">' + read.length + ' book' + (read.length === 1 ? '' : 's') + ' read' + (thisYear ? ' · ' + thisYear + ' this year' : '') + '</p>' +
+      '<div class="bookcase" role="list" aria-label="Books you’ve read">' +
+      rows.map(function (row, ri) {
+        return '<div class="case-row"><div class="case-books">' + BOOKEND_L +
+          (row.length ? row.map(function (x) { return '<span role="listitem">' + spine(x.b, x.id) + '</span>'; }).join('') :
+            '<span class="case-empty">Books you mark as <b>Read</b> stand here.</span>') +
+          BOOKEND_R + '</div><div class="plank"></div></div>';
+      }).join('') + '</div>' +
+      (reading.length ? '<div class="section"><span class="eyebrow">Reading now</span><div class="list">' + reading.map(card).join('') + '</div></div>' : '') +
+      '<div class="section"><span class="eyebrow">Want to read</span>' + (want.length ? '<div class="list">' + want.map(card).join('') + '</div>' :
+        '<p class="small muted" style="margin:0">Nothing here yet. <a href="#/search">Find your next read</a>.</p>') + '</div>' +
+      (signedIn() ? '<p class="small muted" style="margin-top:20px">Synced to your account — it follows you to every device.</p>' : '<p class="note" style="margin-top:20px">Saved on this device. <a href="#/account">Sign in</a> to keep your bookcase on every device.</p>');
     loadCovers();
   };
+
 
   /* ---------- accounts + live data (Supabase) ---------- */
   var sb = (window.supabase && CFG.supabaseUrl && CFG.supabaseKey) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } }) : null;
@@ -375,7 +445,7 @@
   }
   function signedIn() { return !!(sb && me.user); }
   // On sign-out, forget this person's data on the device so the next person doesn't inherit it.
-  function clearPersonal() { me = { user: null, member: false, admin: false, name: '' }; store('shelf', []); store('extMeta', {}); }
+  function clearPersonal() { me = { user: null, member: false, admin: false, name: '' }; store('shelf', []); store('shelfMap', {}); store('finished', {}); store('extMeta', {}); }
   function needSignIn(msg) {
     return '<div class="card" style="text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center"><span>' + esc(msg) + '</span>' +
       '<a class="btn btn-gold" href="#/account">Sign in or create an account</a></div>';
@@ -395,21 +465,21 @@
   // Shelf sync: local copy for speed/offline, Supabase as the source of truth when signed in.
   function syncShelf() {
     if (!signedIn()) return Promise.resolve();
-    var local = shelf(), meta = store('extMeta') || {};
-    return sb.from('shelves').select('book_key, meta').then(function (r) {
+    var local = shelfMap(), meta = store('extMeta') || {}, fin = store('finished') || {};
+    return sb.from('shelves').select('book_key, meta, status, finished_at').then(function (r) {
       if (r.error) return;
-      var remote = r.data.map(function (x) { return x.book_key; });
-      r.data.forEach(function (x) { if (x.meta) meta[x.book_key] = x.meta; });
-      var missing = local.filter(function (k) { return remote.indexOf(k) < 0; });
-      var merged = remote.concat(missing);
-      store('shelf', merged); store('extMeta', meta);
-      if (missing.length) return sb.from('shelves').upsert(missing.map(function (k) { return { book_key: k, meta: meta[k] || null }; }));
+      var merged = {}, remoteKeys = {};
+      r.data.forEach(function (x) { merged[x.book_key] = x.status || 'want'; remoteKeys[x.book_key] = 1; if (x.meta) meta[x.book_key] = x.meta; if (x.finished_at) fin[x.book_key] = x.finished_at; });
+      var missing = Object.keys(local).filter(function (k) { return !remoteKeys[k]; });
+      missing.forEach(function (k) { merged[k] = local[k]; });
+      store('shelfMap', merged); store('extMeta', meta); store('finished', fin);
+      if (missing.length) return sb.from('shelves').upsert(missing.map(function (k) { return { book_key: k, meta: meta[k] || null, status: local[k], finished_at: local[k] === 'read' ? (fin[k] || new Date().toISOString()) : null }; }));
     });
   }
-  function cloudShelf(id, added) {
+  function cloudShelf(id, status) {
     if (!signedIn()) return;
-    var meta = (store('extMeta') || {})[id] || null;
-    (added ? sb.from('shelves').upsert({ book_key: id, meta: meta }) : sb.from('shelves').delete().eq('book_key', id)).then(function () {});
+    var meta = (store('extMeta') || {})[id] || null, fin = (store('finished') || {})[id] || null;
+    (status ? sb.from('shelves').upsert({ book_key: id, meta: meta, status: status, finished_at: status === 'read' ? fin : null }) : sb.from('shelves').delete().eq('book_key', id)).then(function () {});
   }
 
   // Password box with a Show/Hide button.
