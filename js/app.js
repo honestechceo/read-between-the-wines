@@ -619,7 +619,7 @@
       '<div class="section"><span class="eyebrow">Reported posts</span><div id="rq"><p class="small muted">Loading…</p></div></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
       '<form id="cf" class="row"><label class="sr-only" for="ic">Invite code</label><input class="field" id="ic" autocomplete="off"><button class="btn btn-gold">Save</button></form></div></div>' +
-      '<div class="section"><span class="eyebrow">Readers</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
+      '<div class="section"><span class="eyebrow">Readers</span><span class="small muted">Moderators can review reports, change the invite code, and manage members and other moderators.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
     sb.rpc('admin_get_invite_code').then(function (r) { var i = document.getElementById('ic'); if (i && !r.error) i.value = r.data; });
     document.getElementById('cf').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -647,14 +647,25 @@
         if (!el.isConnected) return;
         if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
         el.innerHTML = '<ul class="shortlist">' + r.data.map(function (u) {
-          return '<li><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : '') + '</span>' +
-            (u.is_admin ? '' : '<button class="btn btn-ghost" style="min-height:36px;font-size:12px" data-mem="' + u.id + '" data-to="' + !u.is_member + '">' + (u.is_member ? 'Remove from club' : 'Make member') + '</button>') + '</li>';
+          var self = me.user && u.id === me.user.id;
+          var sm = 'min-height:34px;font-size:12px;padding:0 10px';
+          return '<li style="flex-wrap:wrap;gap:6px;padding:6px 0"><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : (u.is_member ? ' <span class="badge" style="color:var(--muted)">MEMBER</span>' : '')) + (self ? ' <span class="small muted">(you)</span>' : '') + '</span>' +
+            (self ? '' : '<span class="row" style="gap:6px">' +
+              (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + '" data-mem="' + u.id + '" data-to="' + !u.is_member + '">' + (u.is_member ? 'Remove from club' : 'Make member') + '</button>') +
+              '<button class="btn ' + (u.is_admin ? 'btn-ghost' : 'btn-gold') + '" style="' + sm + '" data-mod="' + u.id + '" data-to="' + !u.is_admin + '" data-name="' + esc(u.display_name) + '">' + (u.is_admin ? 'Remove moderator' : 'Make moderator') + '</button></span>') + '</li>';
         }).join('') + '</ul>';
       });
     }
     loadReports(); loadMembers();
     view.onclick = function (e) {
-      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]');
+      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]');
+      if (mod) {
+        var up = mod.getAttribute('data-to') === 'true';
+        if (!confirmInline(mod, up ? 'Tap again to confirm' : 'Tap again to remove')) return;
+        sb.rpc('admin_set_moderator', { target: mod.getAttribute('data-mod'), moderator: up }).then(function (r) {
+          toast(r.error ? errText(r.error) : (mod.getAttribute('data-name') + (up ? ' is now a moderator' : ' is no longer a moderator'))); loadMembers();
+        });
+      }
       if (keep) { var id = +keep.getAttribute('data-keep'); sb.from('posts').update({ hidden: false }).eq('id', id).then(function () { return sb.from('reports').update({ resolved: true }).eq('post_id', id); }).then(function () { toast('Post kept'); loadReports(); }); }
       if (rm) { if (!confirmInline(rm, 'Tap again to remove')) return; sb.from('posts').delete().eq('id', +rm.getAttribute('data-remove')).then(function (r) { toast(r.error ? errText(r.error) : 'Post removed'); loadReports(); }); }
       if (mem) sb.rpc('admin_set_member', { target: mem.getAttribute('data-mem'), member: mem.getAttribute('data-to') === 'true' }).then(function (r) { toast(r.error ? errText(r.error) : 'Updated'); loadMembers(); });

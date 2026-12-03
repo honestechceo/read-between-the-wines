@@ -342,3 +342,17 @@ end;
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Moderators can promote or demote other moderators (the club always keeps at least one).
+create or replace function public.admin_set_moderator(target uuid, moderator boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not private.is_admin() then raise exception 'Admins only.'; end if;
+  if not moderator and (select count(*) from profiles where is_admin and id <> target) = 0 then
+    raise exception 'The club needs at least one moderator.';
+  end if;
+  update profiles set is_admin = moderator, is_member = (is_member or moderator) where id = target;
+end;
+$$;
+revoke all on function public.admin_set_moderator(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_moderator(uuid, boolean) to authenticated;
