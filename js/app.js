@@ -86,7 +86,7 @@
       var d = new Date(CLUB.meetsAt);
       if (!isNaN(d)) when = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' \u00b7 ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     }
-    var where = CLUB.location || (CLUB.meetsAt ? 'Location shared with members' : '');
+    var where = CLUB.location || (CLUB.meetsAt ? (CLUB.locationPrivate ? 'Address shared with local members' : 'Location shared with members') : '');
     return when + (where ? ' \u00b7 ' + where : '');
   }
   function spiceDots(n) {
@@ -464,7 +464,7 @@
     return sb.rpc('get_meetup').then(function (r) {
       var m = r.data && r.data[0]; if (!m) return;
       if (m.book_key && byId(m.book_key)) CLUB.currentPickId = m.book_key;
-      CLUB.meetsAt = m.meets_at || null; CLUB.location = m.location || null; CLUB.theme = m.theme || null; CLUB.themeNote = m.theme_note || null;
+      CLUB.meetsAt = m.meets_at || null; CLUB.location = m.location || null; CLUB.theme = m.theme || null; CLUB.themeNote = m.theme_note || null; CLUB.locationPrivate = m.location_private !== false;
     }).catch(function () {});
   }
   // On sign-out, forget this person's data on the device so the next person doesn't inherit it.
@@ -481,7 +481,7 @@
       me.user = u;
       return sb.rpc('my_status').then(function (s) {
         var row = s.data && s.data[0];
-        me.member = !!(row && row.is_member); me.admin = !!(row && row.is_admin); me.name = (row && row.display_name) || '';
+        me.member = !!(row && row.is_member); me.admin = !!(row && row.is_admin); me.local = !!(row && row.is_local); me.name = (row && row.display_name) || '';
       });
     }).catch(function () {});
   }
@@ -603,7 +603,8 @@
       '<div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:8px"><span class="eyebrow">Signed in as</span><b>' + esc(me.user.email) + '</b>' +
       '<form id="nf" class="row"><label class="sr-only" for="dn">Display name</label><input class="field" id="dn" maxlength="40" value="' + esc(me.name) + '"><button class="btn btn-ghost">Save</button></form></div>' +
       '<div class="card ' + (me.member ? 'card-gold' : 'card-red') + '" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">' +
-      (me.member ? '<span class="eyebrow gold">Read Between the Wines member</span><span class="small muted">You have access to the members-only area' + (me.admin ? ' and the moderator tools' : '') + '.</span>' :
+      (me.member ? '<span class="eyebrow gold">' + (me.admin ? 'Moderator' : me.local ? 'Local member' : 'Online member') + '</span><span class="small muted">' +
+        (me.admin ? 'You have the members-only area, meetup addresses and the moderator tools.' : me.local ? 'You have the members-only area and see meetup addresses.' : 'You have the members-only area. Meetup addresses at private homes are shared with local members \u2014 a club host can add you once you\u2019ve met in person.') + '</span>' :
         '<span class="eyebrow gold">Are you in the book club?</span><span class="small muted">Enter the club’s invite code to unlock the members-only area.</span>' +
         '<form id="jf" class="row"><label class="sr-only" for="code">Invite code</label><input class="field" id="code" autocomplete="off" placeholder="Invite code"><button class="btn btn-gold">Join</button></form><p class="small" id="jmsg" role="alert" style="margin:0"></p>') + '</div>' +
       (me.admin ? '<a class="btn btn-red btn-block" style="margin-top:12px" href="#/admin">Moderator tools</a>' : '') +
@@ -741,7 +742,8 @@
       '<div class="section"><span class="eyebrow">This month\u2019s pick, meetup &amp; theme</span><form id="mf" class="card" style="display:flex;flex-direction:column;gap:8px">' +
       '<label class="small muted" for="mb">Book</label><select class="field" id="mb">' + BOOKS.slice().sort(function (x, y) { return x.title.localeCompare(y.title); }).map(function (bk) { return '<option value="' + esc(bk.id) + '"' + (bk.id === CLUB.currentPickId ? ' selected' : '') + '>' + esc(bk.title) + ' \u2014 ' + esc(bk.author) + '</option>'; }).join('') + '</select>' +
       '<label class="small muted" for="mt">Date &amp; time</label><input class="field" id="mt" type="datetime-local">' +
-      '<label class="small muted" for="ml2">Location (only members see this)</label><input class="field" id="ml2" maxlength="200" placeholder="e.g. Maria\u2019s house, 12 Oak St">' +
+      '<label class="small muted" for="ml2">Location</label><input class="field" id="ml2" maxlength="200" placeholder="e.g. Maria\u2019s house, 12 Oak St">' +
+      '<label class="small row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="mpv" checked style="margin-top:3px"> <span>Private home \u2014 only <b>local members</b> see the address. Uncheck for a public venue (bar, winery, bookstore) that all members can see.</span></label>' +
       '<label class="small muted" for="mth">Theme (optional)</label><input class="field" id="mth" maxlength="80" list="themes" placeholder="Pick a suggestion or type your own">' +
       '<datalist id="themes">' + ['Masquerade Night', 'Villain Era \u2014 dress as your favorite morally grey', 'Book Boyfriend Night', 'Red &amp; Black', 'Fae Court', 'Pajamas &amp; Pinot', 'Dress Like the Cover', 'Enemies-to-Lovers Debate Night', 'Spicy Scene Swap', 'Blind Date with a Book', 'Rom-Com Movie Night', 'Galentine\u2019s Brunch', 'Halloween: Dark Romance', 'Holiday Sweater &amp; Mulled Wine', 'Wine Tasting: Match the Pairing'].map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
       '<label class="small muted" for="mtn">Theme details (optional)</label><input class="field" id="mtn" maxlength="300" placeholder="e.g. Wear a mask, bring a red wine">' +
@@ -749,23 +751,24 @@
       '<button class="btn btn-gold">Save meetup</button></form></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
       '<form id="cf" class="row"><label class="sr-only" for="ic">Invite code</label><input class="field" id="ic" autocomplete="off"><button class="btn btn-gold">Save</button></form></div></div>' +
-      '<div class="section"><span class="eyebrow">Readers</span><span class="small muted">Moderators can review reports, change the invite code, and manage members and other moderators.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
+      '<div class="section"><span class="eyebrow">Readers</span><span class="small muted"><b>Online</b> members joined with the invite code. <b>Local</b> members are people you\u2019ve met in person \u2014 they also see private meetup addresses. <b>Mods</b> can do everything here.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
     sb.rpc('admin_get_invite_code').then(function (r) { var i = document.getElementById('ic'); if (i && !r.error) i.value = r.data; });
     (function () {
       var mt = document.getElementById('mt'), ml = document.getElementById('ml2');
       if (CLUB.meetsAt) { var d = new Date(CLUB.meetsAt); if (!isNaN(d)) mt.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
       if (CLUB.location) ml.value = CLUB.location;
       if (CLUB.theme) document.getElementById('mth').value = CLUB.theme;
+      document.getElementById('mpv').checked = CLUB.locationPrivate !== false;
       if (CLUB.themeNote) document.getElementById('mtn').value = CLUB.themeNote;
     })();
     document.getElementById('mf').addEventListener('submit', function (e) {
       e.preventDefault();
       var book = document.getElementById('mb').value, t = document.getElementById('mt').value, place = document.getElementById('ml2').value;
-      var th = document.getElementById('mth').value, thn = document.getElementById('mtn').value;
+      var th = document.getElementById('mth').value, thn = document.getElementById('mtn').value, pv = document.getElementById('mpv').checked;
       var at = t ? new Date(t).toISOString() : null;
-      sb.rpc('admin_set_meetup', { book: book, at: at, place: place, theme_name: th, theme_details: thn }).then(function (r) {
+      sb.rpc('admin_set_meetup', { book: book, at: at, place: place, theme_name: th, theme_details: thn, place_private: pv }).then(function (r) {
         if (r.error) { toast(errText(r.error)); return; }
-        CLUB.currentPickId = book; CLUB.meetsAt = at; CLUB.location = place.trim() || null; CLUB.theme = th.trim() || null; CLUB.themeNote = thn.trim() || null;
+        CLUB.currentPickId = book; CLUB.meetsAt = at; CLUB.location = place.trim() || null; CLUB.theme = th.trim() || null; CLUB.themeNote = thn.trim() || null; CLUB.locationPrivate = pv;
         toast('Meetup saved');
       });
     });
@@ -791,22 +794,30 @@
     }
     function loadMembers() {
       var el = document.getElementById('ml'); if (!el) return;
-      sb.from('profiles').select('id, display_name, is_member, is_admin, created_at').order('created_at', { ascending: false }).limit(200).then(function (r) {
+      sb.from('profiles').select('id, display_name, is_member, is_admin, is_local, created_at').order('created_at', { ascending: false }).limit(200).then(function (r) {
         if (!el.isConnected) return;
         if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
         el.innerHTML = '<ul class="shortlist">' + r.data.map(function (u) {
           var self = me.user && u.id === me.user.id;
           var sm = 'min-height:34px;font-size:12px;padding:0 10px';
-          return '<li style="flex-wrap:wrap;gap:6px;padding:6px 0"><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : (u.is_member ? ' <span class="badge" style="color:var(--muted)">MEMBER</span>' : '')) + (self ? ' <span class="small muted">(you)</span>' : '') + '</span>' +
+          return '<li style="flex-wrap:wrap;gap:6px;padding:6px 0"><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : u.is_local ? ' <span class="badge" style="color:#F0C768">LOCAL</span>' : (u.is_member ? ' <span class="badge" style="color:var(--muted)">ONLINE</span>' : '')) + (self ? ' <span class="small muted">(you)</span>' : '') + '</span>' +
             (self ? '' : '<span class="row" style="gap:6px">' +
               (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + '" data-mem="' + u.id + '" data-to="' + !u.is_member + '">' + (u.is_member ? 'Remove from club' : 'Make member') + '</button>') +
+              (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + ';color:#F0C768" data-local="' + u.id + '" data-to="' + !u.is_local + '" data-name="' + esc(u.display_name) + '">' + (u.is_local ? 'Remove local' : 'Make local') + '</button>') +
               '<button class="btn ' + (u.is_admin ? 'btn-ghost' : 'btn-gold') + '" style="' + sm + '" data-mod="' + u.id + '" data-to="' + !u.is_admin + '" data-name="' + esc(u.display_name) + '">' + (u.is_admin ? 'Remove moderator' : 'Make moderator') + '</button></span>') + '</li>';
         }).join('') + '</ul>';
       });
     }
     loadReports(); loadMembers();
     view.onclick = function (e) {
-      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]');
+      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]'), loc = e.target.closest('[data-local]');
+      if (loc) {
+        var lup = loc.getAttribute('data-to') === 'true';
+        if (lup && !confirmInline(loc, 'Met in person? Tap again')) return;
+        sb.rpc('admin_set_local', { target: loc.getAttribute('data-local'), local: lup }).then(function (r) {
+          toast(r.error ? errText(r.error) : (loc.getAttribute('data-name') + (lup ? ' can now see meetup addresses' : ' can no longer see private addresses'))); loadMembers();
+        });
+      }
       if (mod) {
         var up = mod.getAttribute('data-to') === 'true';
         if (!confirmInline(mod, up ? 'Tap again to confirm' : 'Tap again to remove')) return;

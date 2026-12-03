@@ -414,3 +414,54 @@ end;
 $$;
 revoke all on function public.admin_set_meetup(text, timestamptz, text, text, text) from public, anon;
 grant execute on function public.admin_set_meetup(text, timestamptz, text, text, text) to authenticated;
+
+-- Local members (trusted, in person) vs online members. Only moderators can mark someone local.
+-- Private-home meetup addresses are shown to local members and moderators only.
+alter table public.profiles add column if not exists is_local boolean not null default false;
+create or replace function private.is_local() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_local or is_admin from public.profiles where id = auth.uid()), false);
+$$;
+revoke all on function private.is_local() from public;
+grant execute on function private.is_local() to anon, authenticated;
+alter table public.meetup add column if not exists location_private boolean not null default true;
+drop function if exists public.get_meetup();
+create function public.get_meetup()
+returns table (book_key text, meets_at timestamptz, location text, theme text, theme_note text, location_private boolean, can_see_location boolean)
+language sql stable security definer set search_path = public as $$
+  select m.book_key, m.meets_at,
+    case when private.is_local() or (not m.location_private and private.is_member()) then m.location else null end,
+    m.theme, m.theme_note, m.location_private,
+    (private.is_local() or (not m.location_private and private.is_member()))
+  from meetup m where m.id = 1;
+$$;
+revoke all on function public.get_meetup() from public;
+grant execute on function public.get_meetup() to anon, authenticated;
+drop function if exists public.admin_set_meetup(text, timestamptz, text, text, text);
+create or replace function public.admin_set_meetup(book text, at timestamptz, place text, theme_name text default null, theme_details text default null, place_private boolean default true) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not private.is_admin() then raise exception 'Admins only.'; end if;
+  update meetup set book_key = nullif(trim(book), ''), meets_at = at, location = nullif(trim(place), ''),
+    theme = nullif(trim(theme_name), ''), theme_note = nullif(trim(theme_details), ''),
+    location_private = coalesce(place_private, true), updated_at = now() where id = 1;
+end;
+$$;
+revoke all on function public.admin_set_meetup(text, timestamptz, text, text, text, boolean) from public, anon;
+grant execute on function public.admin_set_meetup(text, timestamptz, text, text, text, boolean) to authenticated;
+create or replace function public.admin_set_local(target uuid, local boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not private.is_admin() then raise exception 'Admins only.'; end if;
+  update profiles set is_local = local, is_member = (is_member or local) where id = target;
+end;
+$$;
+revoke all on function public.admin_set_local(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_local(uuid, boolean) to authenticated;
+drop function if exists public.my_status();
+create function public.my_status() returns table (is_member boolean, is_admin boolean, display_name text, is_local boolean)
+language sql stable security definer set search_path = public as $$
+  select p.is_member or p.is_admin, p.is_admin, p.display_name, p.is_local or p.is_admin from profiles p where p.id = auth.uid();
+$$;
+revoke all on function public.my_status() from public, anon;
+grant execute on function public.my_status() to authenticated;
