@@ -14,6 +14,12 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **My shelf.** Save books for later.
 - **21+ age gate.**
 
+## The club tagging sheet
+
+Books, tropes, spice and pairings are managed in the Google Sheet **Read Between the Wines - Book Tags** (ID in `js/config.js`).
+Rows marked **Live** on the Books tab appear in the app automatically; **Draft** rows stay hidden. The sheet must be shared as
+"Anyone with the link: Viewer" for the app to read it. Give club taggers Editor access.
+
 ## Change things without coding
 
 | What | Where |

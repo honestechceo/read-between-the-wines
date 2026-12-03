@@ -171,7 +171,7 @@
       var tropeScore = wanted.length ? hits / wanted.length : 0;
       // Text match: title, author, series, genre and wine — so authors and titles always work.
       var hay = (b.title + ' ' + b.author + ' ' + b.series + ' ' + b.genre + ' ' + b.wine.name).toLowerCase();
-      var textHits = words.filter(function (w) { return hay.indexOf(w) >= 0; }).length;
+      var textHits = words.filter(function (w) { return new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(hay); }).length;
       var textScore = words.length ? textHits / words.length : 0;
       var phrase = (q || '').toLowerCase().trim();
       var exact = phrase.length > 2 && (b.title.toLowerCase().indexOf(phrase) >= 0 || b.author.toLowerCase().indexOf(phrase) >= 0);
@@ -469,6 +469,72 @@
   document.getElementById('ag-yes').addEventListener('click', function () { store('ageOk', true); gate.hidden = true; });
 
   document.title = CFG.appName;
+
+  /* ---------- club tagging sheet (Google Sheets → app) ---------- */
+  function parseCSV(text) {
+    var rows = [], row = [], f = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += ch;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+  function slug(t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60); }
+  function motifFor(genre, tropes) {
+    var g = (genre + ' ' + tropes.join(' ')).toLowerCase();
+    if (/dark|stalker|thriller/.test(g)) return 'rose';
+    if (/dragon/.test(g)) return 'wing';
+    if (/fantasy|fae|royal/.test(g)) return 'crown';
+    return 'glass';
+  }
+  function applySheet(text) {
+    var rows = parseCSV(text); if (rows.length < 2) return false;
+    var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+    function col(name) { return head.findIndex(function (h) { return h.indexOf(name) === 0; }); }
+    var C = { title: col('title'), author: col('author'), genre: col('genre'), tropes: col('tropes'), spice: col('spice'), wine: col('wine'),
+      style: col('wine style'), why: col('why this wine'), warn: col('content warnings'), status: col('status') };
+    if (C.title < 0 || C.author < 0) return false;
+    var changed = false;
+    rows.slice(1).forEach(function (r) {
+      function v(k) { return C[k] >= 0 ? String(r[C[k]] || '').trim() : ''; }
+      var title = v('title'); if (!title || !v('author')) return;
+      var existing = byTitle(title);
+      if (/^draft$/i.test(v('status'))) {
+        if (existing) { BOOKS.splice(BOOKS.indexOf(existing), 1); changed = true; }
+        return;
+      }
+      var tropes = v('tropes').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+      tropes.forEach(function (t) { if (TROPES.indexOf(t) < 0) TROPES.push(t); });
+      var spice = Math.max(0, Math.min(5, parseInt(v('spice'), 10) || 0));
+      var b = existing || { id: slug(title), series: '' };
+      b.title = title; b.author = v('author'); b.genre = v('genre') || b.genre || 'Romance';
+      b.tropes = tropes.length ? tropes : (b.tropes || []); b.spice = spice;
+      b.warnings = v('warn') || b.warnings || 'Not listed yet.';
+      b.wine = v('wine') ? { name: v('wine'), style: v('style'), why: v('why') } : (b.wine || suggestWine({ title: title, cats: b.genre, desc: '' }));
+      b.motif = b.motif || motifFor(b.genre, b.tropes);
+      if (!b.series) b.series = b.genre;
+      if (!existing) BOOKS.push(b);
+      changed = true;
+    });
+    return changed;
+  }
+  var cachedSheet = store('sheetCSV');
+  if (cachedSheet) applySheet(cachedSheet);
+  if (CFG.tagSheetId) {
+    fetch('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(CFG.tagSheetId) + '/gviz/tq?tqx=out:csv&headers=1&sheet=Books')
+      .then(function (r) { if (!r.ok) throw new Error('sheet'); return r.text(); })
+      .then(function (text) {
+        if (text === cachedSheet || text.indexOf('<') === 0) return;
+        store('sheetCSV', text);
+        if (applySheet(text)) route();
+      }).catch(function () {});
+  }
+
   route();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
