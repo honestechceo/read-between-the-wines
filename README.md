@@ -7,6 +7,7 @@ It runs in any phone or computer browser and can be added to the home screen lik
 
 - **Discover & search by trope, spice and mood.** Tap trope chips, set a minimum spice level, or type what you want ("grumpy hero, small town"). Results are ranked by match.
 - **Book pages.** Tropes, spice level, content warnings, a **wine pairing** for every book, and buy links (Amazon paperback, Kindle, Audible, Bookshop.org).
+- **The full library.** Any author or title search also searches Google Books (millions of books, free, no key). Those books get a page with a suggested wine pairing, buy links, and trope voting.
 - **Real covers.** Pulled from Open Library when available, with original gold-line art as a fallback.
 - **Spin the Bottle.** Spin a wine bottle to pick the club's next read: either one spin wins, or **Roulette: last one standing**. The club can edit the shortlist (up to 8 titles).
 - **Community (preview).** Club-members and open-lounge tabs with posting, spoiler tags, report and block. Posts stay on the device for now.
@@ -38,6 +39,6 @@ The site is published with GitHub Pages from the `main` branch. After changing f
 2. Accounts (Supabase): sign-up with age check, shelves synced across devices
 3. Live community: members-only area, open lounge, moderation queue, report/block
 4. Club tools: RSVPs, polls, reading schedules, live spins at meetups
-5. Bigger catalog with reader trope/spice voting; App Store build via Capacitor
+5. Shared reader trope/spice voting (needs accounts), club tagging sheet import; App Store build via Capacitor
 
 Book tags in `js/data.js` are starter tags for the club to review.

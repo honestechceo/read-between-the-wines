@@ -32,8 +32,10 @@
     return '#/search' + (p.length ? '?' + p.join('&') : '');
   }
   function shelf() { return store('shelf') || []; }
+  var extSeen = {}; // books from the full library seen this visit, by id
   function toggleShelf(id) {
     var s = shelf(), i = s.indexOf(id);
+    if (i < 0 && extSeen[id]) { var meta = store('extMeta') || {}; meta[id] = extSeen[id]; store('extMeta', meta); }
     if (i >= 0) { s.splice(i, 1); toast('Removed from your shelf'); } else { s.push(id); toast('Saved to your shelf'); }
     store('shelf', s); return i < 0;
   }
@@ -93,6 +95,62 @@
       { label: 'Audiobook (Audible)', note: 'Listen', url: 'https://www.audible.com/search?keywords=' + q },
       { label: 'Bookshop.org · Support indie stores', note: 'Shop', url: 'https://bookshop.org/search?keywords=' + q + bs }
     ];
+  }
+
+  /* ---------- the full library (Google Books, free, no key) ---------- */
+  function gbBook(v) {
+    var i = v.volumeInfo || {}, links = i.imageLinks || {};
+    var img = (links.thumbnail || links.smallThumbnail || '').replace('http://', 'https://').replace('&edge=curl', '');
+    return { id: 'gb:' + v.id, gid: v.id, title: i.title || 'Untitled', author: (i.authors || ['Unknown author']).join(', '),
+      year: (i.publishedDate || '').slice(0, 4), pages: i.pageCount || null, cats: (i.categories || []).join(', '),
+      desc: i.description || '', img: img };
+  }
+  function plainText(html) { var d = document.createElement('div'); d.innerHTML = String(html || '').replace(/<(script|style|img|iframe)[^>]*>.*?<\/\1>|<(img|iframe)[^>]*>/gi, ''); return d.textContent || ''; }
+  // A suggested pairing for books the club hasn't paired yet.
+  function suggestWine(b) {
+    var t = (b.title + ' ' + b.cats + ' ' + plainText(b.desc)).toLowerCase();
+    var rules = [
+      [/dark|stalker|obsess|horror|psycholog|thriller|mafia|villain/, { name: 'Syrah', style: 'Dark red', why: 'Smoky, peppery and not for the faint of heart.' }],
+      [/dragon|fae|faerie|fantasy|magic|kingdom|witch|vampire/, { name: 'Cabernet Sauvignon', style: 'Bold red', why: 'Big and brooding — built for epic stakes.' }],
+      [/hockey|football|sport|college|campus|university/, { name: 'Prosecco', style: 'Sparkling', why: 'Bubbly, cold and celebratory.' }],
+      [/duke|regency|historical|victorian|earl|lady/, { name: 'Tawny Port', style: 'Dessert wine', why: 'Rich, old-fashioned and decadent.' }],
+      [/billionaire|ceo|boss|office|lawyer/, { name: 'Champagne', style: 'Sparkling', why: 'Expensive taste, naturally.' }],
+      [/small town|ranch|cowboy|beach|summer|lake/, { name: 'Rosé', style: 'Dry pink', why: 'Easy, breezy porch sipping.' }]
+    ];
+    for (var k = 0; k < rules.length; k++) if (rules[k][0].test(t)) return rules[k][1];
+    return { name: 'Pinot Noir', style: 'Light red', why: 'Silky and romantic — our house pour.' };
+  }
+  function extCover(b, size) {
+    var art = coverArt({ motif: 'glass' });
+    return '<span class="cover ' + (size || '') + '" role="img" aria-label="Cover of ' + esc(b.title) + '">' + art + (b.img ? '<img src="' + esc(b.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>';
+  }
+  function gbSearch(query) {
+    var url = 'https://www.googleapis.com/books/v1/volumes?printType=books&langRestrict=en&maxResults=20&q=' + encodeURIComponent(query);
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('lookup failed'); return r.json(); }).then(function (d) {
+      var seen = {}, local = {};
+      BOOKS.forEach(function (b) { local[b.title.toLowerCase()] = 1; });
+      return (d.items || []).map(gbBook).filter(function (b) {
+        var key = (b.title + '|' + b.author).toLowerCase();
+        if (seen[key] || local[b.title.toLowerCase()]) return false;
+        seen[key] = 1; return true;
+      });
+    });
+  }
+  function moreFromLibrary(el, query, label) {
+    el.innerHTML = '<p class="small muted">Searching the full library…</p>';
+    gbSearch(query).then(function (list) {
+      if (!el.isConnected) return;
+      if (!list.length) { el.innerHTML = '<p class="small muted">No other matches in the full library.</p>'; return; }
+      var saved = shelf();
+      el.innerHTML = '<div class="row between" style="margin-bottom:10px"><span class="eyebrow">' + esc(label) + '</span><span class="small muted">' + list.length + ' found</span></div><div class="list">' +
+        list.map(function (b) {
+          extSeen[b.id] = b;
+          return '<div class="card result"><a href="#/ext/' + esc(b.gid) + '" tabindex="-1" aria-hidden="true">' + extCover(b) + '</a><div class="info">' +
+            '<a class="title" href="#/ext/' + esc(b.gid) + '">' + esc(b.title) + '</a><span class="small muted">' + esc(b.author) + (b.year ? ' · ' + esc(b.year) : '') + '</span>' +
+            '<span class="small" style="color:var(--gold)">Not tagged by the club yet</span>' +
+            '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a><button class="btn btn-ghost" data-save="' + esc(b.id) + '">' + (saved.indexOf(b.id) >= 0 ? '✓ Saved' : '+ Shelf') + '</button></div></div></div>';
+        }).join('') + '</div>';
+    }).catch(function () { if (el.isConnected) el.innerHTML = '<p class="small muted">Couldn’t reach the full library right now. Try again in a moment.</p>'; });
   }
 
   /* ---------- search ---------- */
@@ -184,13 +242,14 @@
   V.search = function (q) {
     var text = q.q || '', picked = q.t ? q.t.split('|') : [], minSpice = +(q.s || 0);
     var r = runSearch(text, picked, minSpice), saved = shelf();
+    var libQuery = text || (r.wanted.length ? r.wanted.map(function (t) { return t.replace(' × ', ' '); }).join(' ') + ' romance' : '');
     var pills = r.wanted.map(function (t) { return '<a class="pill" style="text-decoration:none" href="' + searchHref(text, picked.filter(function (p) { return p !== t; }), minSpice) + '" aria-label="Remove ' + esc(t) + '">' + esc(t) + ' ×</a>'; });
     if (minSpice) pills.push('<a class="pill" style="text-decoration:none" href="' + searchHref(text, picked, 0) + '">Spice ' + minSpice + '+ ×</a>');
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="#/" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (r.scored || minSpice ? 'Your matches' : 'Browse all') + '</h1></div>' +
       '<form id="f" style="margin-top:8px"><label class="sr-only" for="q">Search</label><div class="search">' + ICON.search + '<input id="q" type="search" value="' + esc(text) + '" placeholder="Search authors, titles, tropes, wine…"></div></form>' +
       (pills.length ? '<div class="chips" style="margin-top:10px">' + pills.join('') + '</div>' : '') +
-      '<p class="small muted" style="margin:12px 0">' + r.results.length + ' book' + (r.results.length === 1 ? '' : 's') + (r.scored ? ' · best match first' : '') + '</p>' +
+      '<p class="small muted" style="margin:12px 0">' + (libQuery ? 'Club-tagged · ' : '') + r.results.length + ' book' + (r.results.length === 1 ? '' : 's') + (r.scored ? ' · best match first' : '') + '</p>' +
       (r.results.length ? '<div class="list">' + r.results.map(function (x) {
         var b = x.b, isSaved = saved.indexOf(b.id) >= 0;
         return '<div class="card result">' + '<a href="#/book/' + b.id + '" tabindex="-1" aria-hidden="true">' + cover(b) + '</a>' +
@@ -200,11 +259,13 @@
           '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span>' +
           '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a>' +
           '<button class="btn btn-ghost" data-save="' + b.id + '">' + (isSaved ? '✓ Saved' : '+ Shelf') + '</button></div></div></div>';
-      }).join('') + '</div>' : '<div class="empty"><h2>No pours match that… yet</h2><p>Try fewer tropes or a lower spice level.</p></div>') +
+      }).join('') + '</div>' : '<div class="empty" style="padding:20px 10px"><h2>No club-tagged matches… yet</h2><p>Try fewer tropes or a lower spice level' + (libQuery ? ', or see the full library below.' : '.') + '</p></div>') +
+      (libQuery ? '<div id="more" class="section" style="margin-top:26px"></div>' : '') +
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through links in this app, at no extra cost to you. Tropes and spice levels are club tags and may differ from your read.</p>';
     document.getElementById('f').addEventListener('submit', function (e) { e.preventDefault(); location.hash = searchHref(document.getElementById('q').value.trim(), picked, minSpice); });
     view.onclick = onSave;
     loadCovers();
+    if (libQuery) moreFromLibrary(document.getElementById('more'), libQuery, text ? 'More from the full library' : 'Possible matches · not verified');
   };
   function onSave(e) {
     var b = e.target.closest('[data-save]'); if (!b) return;
@@ -230,10 +291,45 @@
     loadCovers();
   };
 
+  // Book page for any book in the full library (not yet tagged by the club).
+  V.ext = function (q, gid) {
+    view.innerHTML = '<div class="row"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a></div><p class="muted">Loading…</p>';
+    var el = view;
+    fetch('https://www.googleapis.com/books/v1/volumes/' + encodeURIComponent(gid)).then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (v) {
+      if (!el.isConnected) return;
+      var b = gbBook(v); extSeen[b.id] = b;
+      var wine = suggestWine(b), isSaved = shelf().indexOf(b.id) >= 0;
+      var votes = store('votes_' + b.id) || [];
+      var desc = plainText(b.desc);
+      el.innerHTML =
+        '<div class="row between"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a>' +
+        '<button class="icon-btn" id="sv" aria-label="' + (isSaved ? 'Remove from shelf' : 'Save to shelf') + '" style="color:var(--gold)">' + (isSaved ? ICON.saved : ICON.save) + '</button></div>' +
+        '<div class="book-head">' + extCover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:26px;line-height:1.05">' + esc(b.title) + '</h1>' +
+        '<span class="small muted"><a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + (b.year ? ' · ' + esc(b.year) : '') + (b.pages ? ' · ' + b.pages + ' pages' : '') + '</span>' +
+        '<span class="small" style="color:var(--gold)">Spice: not rated yet</span></div></div>' +
+        (desc ? '<details class="cw" style="margin-top:14px"><summary>About this book <span style="color:var(--gold)">Read</span></summary><p style="white-space:pre-line">' + esc(desc.length > 1200 ? desc.slice(0, 1200) + '…' : desc) + '</p></details>' : '') +
+        '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Suggested pairing</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(wine.name) + ' · ' + esc(wine.style) + '</div><div class="small muted">' + esc(wine.why) + '</div></div></div>' +
+        '<div class="section"><span class="eyebrow">Help tag this book · which tropes fit?</span><div class="chips" id="vote">' +
+        TROPES.map(function (t) { return '<button type="button" class="chip" aria-pressed="' + (votes.indexOf(t) >= 0) + '" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
+        '<p class="small muted" style="margin:0">Reader votes will tag books for everyone once accounts are live. For now your picks are saved on this device.</p></div>' +
+        '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
+        '<p class="disclosure">Book details from Google Books. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
+      document.getElementById('sv').addEventListener('click', function () { toggleShelf(b.id); V.ext(q, gid); });
+      document.getElementById('vote').addEventListener('click', function (e) {
+        var c = e.target.closest('[data-t]'); if (!c) return;
+        var t = c.getAttribute('data-t'), i = votes.indexOf(t);
+        if (i >= 0) votes.splice(i, 1); else votes.push(t);
+        c.setAttribute('aria-pressed', i < 0); store('votes_' + b.id, votes);
+      });
+    }).catch(function () { if (el.isConnected) el.innerHTML = '<div class="empty"><h2>Couldn’t load this book</h2><p>Check your connection and try again.</p><a href="#/search">Back to search</a></div>'; });
+  };
+
   V.shelf = function () {
-    var ids = shelf(), books = ids.map(byId).filter(Boolean);
+    var meta = store('extMeta') || {};
+    var ids = shelf(), books = ids.map(function (id) { return id.indexOf('gb:') === 0 ? meta[id] : byId(id); }).filter(Boolean);
     view.innerHTML = '<h1 class="h-page">My shelf</h1>' +
       (books.length ? '<div class="list" style="margin-top:16px">' + books.map(function (b) {
+        if (b.gid) return '<a class="card result" href="#/ext/' + esc(b.gid) + '" style="text-decoration:none;color:inherit">' + extCover(b, 'sm') + '<div class="info"><span class="title">' + esc(b.title) + '</span><span class="small muted">' + esc(b.author) + '</span><span class="small" style="color:var(--gold)">Not tagged yet</span><span class="small muted">Pair with ' + esc(suggestWine(b).name) + '</span></div></a>';
         return '<a class="card result" href="#/book/' + b.id + '" style="text-decoration:none;color:inherit">' + cover(b, 'sm') + '<div class="info"><span class="title">' + esc(b.title) + '</span><span class="small muted">' + esc(b.author) + '</span>' + spiceDots(b.spice) + '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span></div></a>';
       }).join('') + '</div>' : '<div class="empty"><h2>Your shelf is empty</h2><p>Tap “+ Shelf” on any book to save it for later.</p><a class="btn btn-gold" href="#/search">Browse books</a></div>') +
       '<p class="note" style="margin-top:20px">Your shelf is saved on this device for now. Once accounts are added it will follow you to every device.</p>';
@@ -359,7 +455,7 @@
     var h = parseHash(), seg = h.path.split('/').filter(Boolean), name = seg[0] || 'discover';
     var fresh = view.cloneNode(false); view.parentNode.replaceChild(fresh, view); view = fresh; // drop old listeners
     (V[name] || V.discover)(h.q, seg[1]);
-    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', spin: 'spin', community: 'community', shelf: 'shelf' }[name] || 'discover';
+    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', spin: 'spin', community: 'community', shelf: 'shelf' }[name] || 'discover';
     document.querySelectorAll('.tabbar a').forEach(function (a) { var on = a.getAttribute('data-tab') === tab; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
   }
