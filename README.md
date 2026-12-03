@@ -10,8 +10,12 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **The full library.** Any author or title search also searches Google Books (millions of books, free, no key). Those books get a page with a suggested wine pairing, buy links, and trope voting.
 - **Real covers.** Pulled from Open Library when available, with original gold-line art as a fallback.
 - **Spin the Bottle.** Spin a wine bottle to pick the club's next read: either one spin wins, or **Roulette: last one standing**. The club can edit the shortlist (up to 8 titles).
-- **Community (preview).** Club-members and open-lounge tabs with posting, spoiler tags, report and block. Posts stay on the device for now.
-- **My shelf.** Save books for later.
+- **Accounts (Supabase).** Sign up with a 21+ birthdate check (birthdate not stored), sign in, password reset, delete account.
+- **Community.** Open lounge for everyone; members-only club room unlocked with the club invite code. Spoiler tags, report, block, delete. Posts auto-hide after 3 reports until a moderator reviews them.
+- **Moderator tools.** Report queue (keep/remove), invite code, member list.
+- **My shelf.** Synced across devices when signed in.
+- **Trope voting.** Readers vote on which tropes fit any book; totals are public.
+- **RSVPs** for the club meetup.
 - **21+ age gate.**
 
 ## The club tagging sheet
@@ -39,11 +43,15 @@ Any static server works, for example: `python3 -m http.server 8000`, then open h
 
 The site is published with GitHub Pages from the `main` branch. After changing files, bump `VERSION` in `sw.js` so installed phones pick up the update.
 
+## Database
+
+`supabase/setup.sql` creates every table and security rule (safe to re-run). `supabase/make-me-admin.sql` makes the club owner a moderator.
+
 ## Roadmap
 
 1. ✅ Trope/spice search, book pages, wine pairings, buy links, Spin the Bottle
-2. Accounts (Supabase): sign-up with age check, shelves synced across devices
-3. Live community: members-only area, open lounge, moderation queue, report/block
+2. ✅ Accounts, live community, moderation, synced shelves, trope voting
+3. Live chat updates, notifications for new club posts
 4. Club tools: RSVPs, polls, reading schedules, live spins at meetups
 5. Shared reader trope/spice voting (needs accounts), club tagging sheet import; App Store build via Capacitor
 

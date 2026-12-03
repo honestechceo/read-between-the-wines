@@ -12,6 +12,11 @@ window.RBTW_CONFIG = {
   // The sheet must be shared as "Anyone with the link: Viewer".
   tagSheetId: '1gBZdKTDEmWk7uPBhevtszVYa-5R3IpuOgRMyVNvlPdo',
 
+  // Supabase project (accounts, community, synced shelves, votes).
+  // The publishable key is meant to be public; the database's security rules protect the data.
+  supabaseUrl: 'https://fqvetjqdhlrecnqsirxc.supabase.co',
+  supabaseKey: 'sb_publishable_eTxO223VhVIuXONfMPiztg_YRR994hr',
+
   // Minimum age for the age gate (wine + spicy content).
   minAge: 21
 };
