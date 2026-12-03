@@ -1,7 +1,7 @@
 // App settings — edit these, no coding needed.
 window.RBTW_CONFIG = {
   // The app name shown in the header. Change when the club decides.
-  appName: 'The Smut Hut',
+  appName: 'The Spice Hut',
   appByline: 'brought to you by Read Between the Wines Book Club',
 
   // Affiliate IDs. Leave blank until you're approved; links still work without them.
