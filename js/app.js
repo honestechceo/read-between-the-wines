@@ -242,7 +242,7 @@
     var sel = store('draftTropes') || [], spice = store('draftSpice') || 0;
     var featured = TROPES.slice(0, 10);
     view.innerHTML =
-      '<div class="row between"><div class="brand"><img src="icons/logo.png" alt="Read Between the Wines Book Club logo"><div><div class="club">Find your next read</div><div class="name">' + esc(CFG.appName) + '</div></div></div>' +
+      '<div class="row between"><div class="brand"><img src="icons/logo.png" alt="Read Between the Wines Book Club logo"><div><div class="name">' + esc(CFG.appName) + '</div><div class="club" style="letter-spacing:1.5px;text-transform:none;font-size:11px">' + esc(CFG.appByline || '') + '</div></div></div>' +
       '<a class="icon-btn" href="#/account" aria-label="Your account" style="color:var(--gold);border:1px solid var(--line);flex-shrink:0"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg></a></div>' +
       FLOURISH +
       '<h1 class="h-display">What are you in the <em>mood</em> for tonight?</h1>' +

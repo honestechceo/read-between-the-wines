@@ -1,4 +1,4 @@
-# Read Between the Wines — book app
+# The Smut Hut — brought to you by Read Between the Wines Book Club
 
 The book app for the **Read Between the Wines** book club, open to members and non-members alike.
 It runs in any phone or computer browser and can be added to the home screen like a regular app (Android and iPhone).
