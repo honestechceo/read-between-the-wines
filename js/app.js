@@ -105,17 +105,23 @@
   function runSearch(q, picked, minSpice) {
     var wanted = picked.slice();
     tropesFromText(q || '').forEach(function (t) { if (wanted.indexOf(t) < 0) wanted.push(t); });
-    var words = (q || '').toLowerCase().split(/\s+/).filter(function (w) { return w.length > 2 && !SYN[w]; });
+    var STOP = { the: 1, and: 1, with: 1, for: 1, book: 1, books: 1, by: 1, any: 1, something: 1, want: 1, like: 1 };
+    var words = (q || '').toLowerCase().replace(/[.,]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && !STOP[w]; });
     var res = BOOKS.filter(function (b) { return b.spice >= (minSpice || 0); }).map(function (b) {
+      // Trope match: share of the wanted tropes this book has.
       var hits = wanted.filter(function (t) { return b.tropes.indexOf(t) >= 0; }).length;
-      var hay = (b.title + ' ' + b.author + ' ' + b.genre + ' ' + b.wine.name).toLowerCase();
+      var tropeScore = wanted.length ? hits / wanted.length : 0;
+      // Text match: title, author, series, genre and wine — so authors and titles always work.
+      var hay = (b.title + ' ' + b.author + ' ' + b.series + ' ' + b.genre + ' ' + b.wine.name).toLowerCase();
       var textHits = words.filter(function (w) { return hay.indexOf(w) >= 0; }).length;
-      var score = 0, total = wanted.length + (words.length ? 1 : 0);
-      if (total) score = Math.round(((hits + (textHits ? 1 : 0)) / total) * 100);
-      return { b: b, score: score };
+      var textScore = words.length ? textHits / words.length : 0;
+      var phrase = (q || '').toLowerCase().trim();
+      var exact = phrase.length > 2 && (b.title.toLowerCase().indexOf(phrase) >= 0 || b.author.toLowerCase().indexOf(phrase) >= 0);
+      var score = Math.round(Math.max(tropeScore, textScore) * 100);
+      return { b: b, score: score, rank: score + (exact ? 50 : 0) + textHits };
     });
     var any = wanted.length || words.length;
-    if (any) res = res.filter(function (r) { return r.score > 0; }).sort(function (a, z) { return z.score - a.score; });
+    if (any) res = res.filter(function (r) { return r.score > 0; }).sort(function (a, z) { return z.rank - a.rank; });
     else res.sort(function (a, z) { return a.b.title.localeCompare(z.b.title); });
     return { results: res, wanted: wanted, scored: !!any };
   }
@@ -182,14 +188,14 @@
     if (minSpice) pills.push('<a class="pill" style="text-decoration:none" href="' + searchHref(text, picked, 0) + '">Spice ' + minSpice + '+ ×</a>');
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="#/" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (r.scored || minSpice ? 'Your matches' : 'Browse all') + '</h1></div>' +
-      '<form id="f" style="margin-top:8px"><label class="sr-only" for="q">Search</label><div class="search">' + ICON.search + '<input id="q" type="search" value="' + esc(text) + '" placeholder="Search tropes, titles, authors, wine…"></div></form>' +
+      '<form id="f" style="margin-top:8px"><label class="sr-only" for="q">Search</label><div class="search">' + ICON.search + '<input id="q" type="search" value="' + esc(text) + '" placeholder="Search authors, titles, tropes, wine…"></div></form>' +
       (pills.length ? '<div class="chips" style="margin-top:10px">' + pills.join('') + '</div>' : '') +
       '<p class="small muted" style="margin:12px 0">' + r.results.length + ' book' + (r.results.length === 1 ? '' : 's') + (r.scored ? ' · best match first' : '') + '</p>' +
       (r.results.length ? '<div class="list">' + r.results.map(function (x) {
         var b = x.b, isSaved = saved.indexOf(b.id) >= 0;
         return '<div class="card result">' + '<a href="#/book/' + b.id + '" tabindex="-1" aria-hidden="true">' + cover(b) + '</a>' +
           '<div class="info"><a class="title" href="#/book/' + b.id + '">' + esc(b.title) + '</a>' +
-          '<span class="small muted">' + esc(b.author) + ' · ' + esc(b.genre) + '</span>' +
+          '<span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.genre) + '</span>' +
           '<span>' + spiceDots(b.spice) + (r.scored ? ' <span class="small" style="color:var(--gold)">· ' + x.score + '% match</span>' : '') + '</span>' +
           '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span>' +
           '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a>' +
@@ -213,7 +219,7 @@
     view.innerHTML =
       '<div class="row between"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a>' +
       '<button class="icon-btn" id="sv" aria-label="' + (isSaved ? 'Remove from shelf' : 'Save to shelf') + '" style="color:var(--gold)">' + (isSaved ? ICON.saved : ICON.save) + '</button></div>' +
-      '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + esc(b.author) + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
+      '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
       '<div class="chips" style="margin-top:16px">' + b.tropes.map(function (t) { return '<a class="tag" style="text-decoration:none;color:var(--cream)" href="' + searchHref('', [t], 0) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
       '<details class="cw" style="margin-top:14px"><summary>Content warnings <span style="color:var(--gold)">Show</span></summary><p>' + esc(b.warnings) + '</p></details>' +
       '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Pour while you read</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(b.wine.name) + ' · ' + esc(b.wine.style) + '</div><div class="small muted">' + esc(b.wine.why) + '</div></div></div>' +
