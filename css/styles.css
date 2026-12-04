@@ -186,3 +186,39 @@ details.cw p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 /* iPhone: never auto-zoom when tapping a text box (needs 16px+), and never scroll sideways. */
 input, select, textarea { font-size: 16px; }
 html, body { overflow-x: hidden; }
+
+/* Calendar */
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+.cal-head { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; letter-spacing: 1px; }
+.cal-day { position: relative; aspect-ratio: 1; min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--cream); text-decoration: none; font-size: 14px; }
+.cal-day.today { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+.cal-day.sel { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+.cal-day .dots { display: flex; gap: 3px; height: 6px; }
+.dot { width: 6px; height: 6px; border-radius: 3px; display: inline-block; background: var(--cream); }
+.dot.kind-meetup { background: var(--red); } .dot.kind-zoom { background: #5BA8FF; } .dot.kind-other { background: var(--gold); }
+.cal-day.sel .dot { box-shadow: 0 0 0 1px var(--bg); }
+.kind-badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--surface-2); color: var(--cream); border: 1px solid var(--line); }
+.kind-badge.kind-meetup { background: var(--red); border-color: var(--red); }
+.kind-badge.kind-zoom { background: #1D3A66; border-color: #5BA8FF; color: #CFE4FF; }
+.kind-badge.kind-other { background: #3A2A10; border-color: var(--gold); color: var(--gold); }
+.event-card { display: flex; flex-direction: column; gap: 6px; }
+.event-title { font-family: var(--serif); font-size: 21px; line-height: 1.15; }
+.up-row { display: flex; gap: 10px; align-items: flex-start; text-decoration: none; color: var(--cream); padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.up-row .kind-badge { flex-shrink: 0; margin-top: 2px; }
+
+/* Blog */
+.blog-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
+.blog-card { display: flex; gap: 12px; text-decoration: none; color: inherit; }
+.blog-card .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.blog-card .title { font-family: var(--serif); font-size: 21px; font-weight: 600; line-height: 1.15; color: var(--cream); }
+.stars { color: var(--gold); letter-spacing: 1px; font-size: 14px; }
+.post { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.post-title { font-size: 34px; line-height: 1.08; font-weight: 600; }
+.review-box { display: flex; gap: 12px; margin-top: 6px; }
+.review-box .info { display: flex; flex-direction: column; gap: 4px; }
+.review-box .title { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--cream); text-decoration: none; }
+.post-body { font-size: 17px; line-height: 1.7; color: #EFE3CC; }
+.post-body p { margin: 0 0 1em; }
+.post-body strong { color: var(--cream); }
+.post-body em { color: var(--gold-hi); }

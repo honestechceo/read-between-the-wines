@@ -255,11 +255,13 @@
       '<div class="spice" id="spice">' + [0, 1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-s="' + n + '" class="' + (n && n <= spice ? 'on' : '') + '" aria-pressed="' + (n === spice) + '">' + (n ? n : 'Any') + '</button>'; }).join('') + '</div></div>' +
       '<div class="section"><button class="btn btn-red btn-block" id="go">Find my next read</button></div>' +
       (pick ? '<div class="section"><a class="card result" href="#/book/' + pick.id + '" style="text-decoration:none;color:inherit">' + cover(pick, 'sm') +
-        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span>' + themeHTML() + '<span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '');
+        '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span>' + themeHTML() + '<span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '') +
+      '<div class="section" id="blogt"></div>';
     function go(e) {
       if (e) e.preventDefault();
       location.hash = searchHref(document.getElementById('q').value.trim(), sel, spice);
     }
+    blogTeaser(document.getElementById('blogt'));
     document.getElementById('f').addEventListener('submit', go);
     document.getElementById('go').addEventListener('click', go);
     document.getElementById('chips').addEventListener('click', function (e) {
@@ -481,7 +483,7 @@
       me.user = u;
       return sb.rpc('my_status').then(function (s) {
         var row = s.data && s.data[0];
-        me.member = !!(row && row.is_member); me.admin = !!(row && row.is_admin); me.local = !!(row && row.is_local); me.name = (row && row.display_name) || '';
+        me.member = !!(row && row.is_member); me.admin = !!(row && row.is_admin); me.local = !!(row && row.is_local); me.writer = !!(row && row.is_writer); me.name = (row && row.display_name) || '';
       });
     }).catch(function () {});
   }
@@ -607,6 +609,8 @@
         (me.admin ? 'You have the members-only area, meetup addresses and the moderator tools.' : me.local ? 'You have the members-only area and see meetup addresses.' : 'You have the members-only area. Meetup addresses at private homes are shared with local members \u2014 a club host can add you once you\u2019ve met in person.') + '</span>' :
         '<span class="eyebrow gold">Are you in the book club?</span><span class="small muted">Enter the club’s invite code to unlock the members-only area.</span>' +
         '<form id="jf" class="row"><label class="sr-only" for="code">Invite code</label><input class="field" id="code" autocomplete="off" placeholder="Invite code"><button class="btn btn-gold">Join</button></form><p class="small" id="jmsg" role="alert" style="margin:0"></p>') + '</div>' +
+      '<div class="card" id="upc" style="margin-top:12px;display:flex;flex-direction:column;gap:8px"><span class="small muted">Loading events\u2026</span></div>' +
+      (me.writer ? '<a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/write">Write for The Dirty Bird Blog</a>' : '') +
       (me.admin ? '<a class="btn btn-red btn-block" style="margin-top:12px" href="#/admin">Moderator tools</a>' : '') +
       '<div class="section"><a class="btn btn-ghost btn-block" href="#/shelf">My shelf (synced)</a><button class="btn btn-ghost btn-block" id="so">Sign out</button></div>' +
       '<details class="cw" style="margin-top:18px"><summary>Delete my account <span style="color:var(--gold)">Show</span></summary><p>This permanently deletes your account, posts, shelf and votes. It can’t be undone.</p><button class="btn btn-ghost" id="del" style="margin-bottom:12px;color:#ff8a9b;border-color:#ff8a9b">Delete my account forever</button></details>';
@@ -623,6 +627,7 @@
         refreshMe().then(function () { toast('Welcome to the club!'); V.account(); });
       });
     });
+    upcomingCard(document.getElementById('upc'));
     document.getElementById('so').addEventListener('click', function () { sb.auth.signOut().then(function () { clearPersonal(); toast('Signed out'); location.hash = '#/'; }); });
     document.getElementById('del').addEventListener('click', function () {
       if (!confirmInline(this, 'Tap again to permanently delete')) return;
@@ -652,6 +657,7 @@
     var canRead = tab === 'lounge' || me.member, canPost = signedIn() && canRead;
     view.innerHTML =
       '<div class="row between"><h1 class="h-page">Community</h1>' + (signedIn() ? '<a class="small" href="#/account">' + esc(me.name || 'Account') + '</a>' : '<a class="small" href="#/account">Sign in</a>') + '</div>' +
+      '<div class="row" style="gap:8px;margin-top:10px"><a class="btn btn-ghost" style="flex:1;min-height:42px;font-size:13px" href="#/calendar">Calendar</a><a class="btn btn-ghost" style="flex:1;min-height:42px;font-size:13px" href="#/spin">Spin the Bottle</a></div>' +
       '<div class="seg" role="tablist" style="margin-top:14px">' +
       '<button role="tab" aria-selected="' + (tab === 'club') + '" data-tab="club">' + ICON.lock + 'Club members</button>' +
       '<button role="tab" aria-selected="' + (tab === 'lounge') + '" data-tab="lounge">Open lounge</button></div>' +
@@ -751,7 +757,7 @@
       '<button class="btn btn-gold">Save meetup</button></form></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
       '<form id="cf" class="row"><label class="sr-only" for="ic">Invite code</label><input class="field" id="ic" autocomplete="off"><button class="btn btn-gold">Save</button></form></div></div>' +
-      '<div class="section"><span class="eyebrow">Readers</span><span class="small muted"><b>Online</b> members joined with the invite code. <b>Local</b> members are people you\u2019ve met in person \u2014 they also see private meetup addresses. <b>Mods</b> can do everything here.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
+      '<div class="section"><span class="eyebrow">Readers</span><span class="small muted"><b>Online</b> members joined with the invite code. <b>Local</b> members are people you\u2019ve met in person \u2014 they also see private meetup addresses. <b>Writers</b> can post on The Dirty Bird Blog. <b>Mods</b> can do everything here, including writing.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
     sb.rpc('admin_get_invite_code').then(function (r) { var i = document.getElementById('ic'); if (i && !r.error) i.value = r.data; });
     (function () {
       var mt = document.getElementById('mt'), ml = document.getElementById('ml2');
@@ -794,15 +800,16 @@
     }
     function loadMembers() {
       var el = document.getElementById('ml'); if (!el) return;
-      sb.from('profiles').select('id, display_name, is_member, is_admin, is_local, created_at').order('created_at', { ascending: false }).limit(200).then(function (r) {
+      sb.from('profiles').select('id, display_name, is_member, is_admin, is_local, is_writer, created_at').order('created_at', { ascending: false }).limit(200).then(function (r) {
         if (!el.isConnected) return;
         if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
         el.innerHTML = '<ul class="shortlist">' + r.data.map(function (u) {
           var self = me.user && u.id === me.user.id;
           var sm = 'min-height:34px;font-size:12px;padding:0 10px';
-          return '<li style="flex-wrap:wrap;gap:6px;padding:6px 0"><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : u.is_local ? ' <span class="badge" style="color:#F0C768">LOCAL</span>' : (u.is_member ? ' <span class="badge" style="color:var(--muted)">ONLINE</span>' : '')) + (self ? ' <span class="small muted">(you)</span>' : '') + '</span>' +
+          return '<li style="flex-wrap:wrap;gap:6px;padding:6px 0"><span>' + esc(u.display_name) + (u.is_admin ? ' <span class="badge" style="color:var(--gold)">MOD</span>' : u.is_local ? ' <span class="badge" style="color:#F0C768">LOCAL</span>' : (u.is_member ? ' <span class="badge" style="color:var(--muted)">ONLINE</span>' : '')) + (u.is_writer && !u.is_admin ? ' <span class="badge" style="color:#C9A0FF">WRITER</span>' : '') + (self ? ' <span class="small muted">(you)</span>' : '') + '</span>' +
             (self ? '' : '<span class="row" style="gap:6px">' +
               (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + '" data-mem="' + u.id + '" data-to="' + !u.is_member + '">' + (u.is_member ? 'Remove from club' : 'Make member') + '</button>') +
+              (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + ';color:#C9A0FF" data-writer="' + u.id + '" data-to="' + !u.is_writer + '" data-name="' + esc(u.display_name) + '">' + (u.is_writer ? 'Remove writer' : 'Make writer') + '</button>') +
               (u.is_admin ? '' : '<button class="btn btn-ghost" style="' + sm + ';color:#F0C768" data-local="' + u.id + '" data-to="' + !u.is_local + '" data-name="' + esc(u.display_name) + '">' + (u.is_local ? 'Remove local' : 'Make local') + '</button>') +
               '<button class="btn ' + (u.is_admin ? 'btn-ghost' : 'btn-gold') + '" style="' + sm + '" data-mod="' + u.id + '" data-to="' + !u.is_admin + '" data-name="' + esc(u.display_name) + '">' + (u.is_admin ? 'Remove moderator' : 'Make moderator') + '</button></span>') + '</li>';
         }).join('') + '</ul>';
@@ -810,7 +817,13 @@
     }
     loadReports(); loadMembers();
     view.onclick = function (e) {
-      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]'), loc = e.target.closest('[data-local]');
+      var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]'), loc = e.target.closest('[data-local]'), wr = e.target.closest('[data-writer]');
+      if (wr) {
+        var wup = wr.getAttribute('data-to') === 'true';
+        sb.rpc('admin_set_writer', { target: wr.getAttribute('data-writer'), writer: wup }).then(function (r) {
+          toast(r.error ? errText(r.error) : (wr.getAttribute('data-name') + (wup ? ' can now write on the blog' : ' can no longer write on the blog'))); loadMembers();
+        });
+      }
       if (loc) {
         var lup = loc.getAttribute('data-to') === 'true';
         if (lup && !confirmInline(loc, 'Met in person? Tap again')) return;
@@ -895,12 +908,338 @@
     });
   };
 
+  /* ---------- calendar ---------- */
+  var KIND = { meetup: 'Meetup', zoom: 'Zoom', other: 'Event' };
+  var AUD = { 'public': 'Everyone', members: 'Members', local: 'Local members' };
+  var eventCache = {};
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fmtWhen(iso, endIso) {
+    var d = new Date(iso), s = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' \u00b7 ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (endIso) s += ' \u2013 ' + new Date(endIso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return s;
+  }
+  // The monthly club meetup shows on the calendar too.
+  function meetupAsEvent() {
+    if (!CLUB.meetsAt) return null;
+    var pick = byId(CLUB.currentPickId);
+    return { id: 'meetup', title: 'Club meetup' + (pick ? ': ' + pick.title : ''), kind: 'meetup', starts_at: CLUB.meetsAt, ends_at: null,
+      details: (CLUB.theme ? 'Theme: ' + CLUB.theme + (CLUB.themeNote ? ' \u2014 ' + CLUB.themeNote : '') + '\n' : '') + (pick ? 'Pairing: ' + pick.wine.name : ''),
+      location: CLUB.location, location_private: CLUB.locationPrivate !== false, can_see_location: !!CLUB.location, link: null, audience: 'members', club: true };
+  }
+  function loadEvents(from, to) {
+    var extra = meetupAsEvent(), list = [];
+    if (extra && new Date(extra.starts_at) >= from && new Date(extra.starts_at) < to) list.push(extra);
+    if (!sb) return Promise.resolve(list);
+    return sb.rpc('list_events', { from_ts: from.toISOString(), to_ts: to.toISOString() }).then(function (r) {
+      (r.data || []).forEach(function (e) { eventCache[e.id] = e; list.push(e); });
+      return list.sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
+    });
+  }
+  function icsEscape(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;'); }
+  function icsDate(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+  function eventEnd(e) { return e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 2 * 3600 * 1000); }
+  function downloadIcs(e) {
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//The Spice Hut//EN', 'BEGIN:VEVENT',
+      'UID:' + e.id + '-' + icsDate(new Date(e.starts_at)) + '@readbtwines.com', 'DTSTAMP:' + icsDate(new Date()),
+      'DTSTART:' + icsDate(new Date(e.starts_at)), 'DTEND:' + icsDate(eventEnd(e)), 'SUMMARY:' + icsEscape(e.title),
+      'DESCRIPTION:' + icsEscape((e.details || '') + (e.link ? '\nJoin: ' + e.link : '')),
+      'LOCATION:' + icsEscape(e.link && e.kind === 'zoom' ? e.link : (e.location || ''))];
+    if (e.link) lines.push('URL:' + e.link);
+    lines.push('END:VEVENT', 'END:VCALENDAR');
+    var blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = e.title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 40) + '.ics';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function googleCalUrl(e) {
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) +
+      '&dates=' + icsDate(new Date(e.starts_at)) + '/' + icsDate(eventEnd(e)) +
+      '&details=' + encodeURIComponent((e.details || '') + (e.link ? '\nJoin: ' + e.link : '')) +
+      '&location=' + encodeURIComponent(e.link && e.kind === 'zoom' ? e.link : (e.location || ''));
+  }
+  function eventCard(e) {
+    var where = e.kind === 'zoom' ? (e.link ? '' : (signedIn() ? '' : 'Sign in to see the Zoom link')) :
+      (e.location ? esc(e.location) : (e.location_private ? 'Address shared with local members' : ''));
+    return '<div class="card event-card" data-ev="' + esc(e.id) + '">' +
+      '<div class="row between"><span class="kind-badge kind-' + esc(e.kind) + '">' + esc(KIND[e.kind] || 'Event') + '</span><span class="small muted">' + esc(AUD[e.audience] || '') + '</span></div>' +
+      '<b class="event-title">' + esc(e.title) + '</b>' +
+      '<span class="small" style="color:var(--gold)">' + esc(fmtWhen(e.starts_at, e.ends_at)) + '</span>' +
+      (where ? '<span class="small muted">' + where + '</span>' : '') +
+      (e.details ? '<span class="small" style="white-space:pre-line;line-height:1.5">' + esc(e.details) + '</span>' : '') +
+      '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px">' +
+      (e.link ? '<a class="btn btn-gold" style="min-height:40px;font-size:13px" href="' + esc(e.link) + '" target="_blank" rel="noopener">' + (e.kind === 'zoom' ? 'Join Zoom' : 'Open link') + '</a>' : '') +
+      (e.club ? '<a class="btn btn-ghost" style="min-height:40px;font-size:13px" href="#/community">RSVP in the club room</a>' :
+        (signedIn() ? '<button class="btn ' + (e.i_am_going ? 'btn-gold' : 'btn-ghost') + '" style="min-height:40px;font-size:13px" data-rsvp="' + e.id + '" data-on="' + (e.i_am_going ? 1 : '') + '">' + (e.i_am_going ? '\u2713 Going' : 'RSVP') + '</button>' : '')) +
+      (e.going ? '<span class="small muted">' + e.going + ' going</span>' : '') +
+      '</div><div class="row" style="flex-wrap:wrap;gap:6px">' +
+      '<button class="link-btn" data-ics="' + esc(e.id) + '">Add to my calendar</button><a class="link-btn" href="' + esc(googleCalUrl(e)) + '" target="_blank" rel="noopener">Google Calendar</a>' +
+      (me.admin && !e.club ? '<a class="link-btn" href="#/event/' + e.id + '" style="color:var(--gold)">Edit</a>' : '') + '</div></div>';
+  }
+  function bindEventCards(list, reload) {
+    var byKey = {}; list.forEach(function (e) { byKey[String(e.id)] = e; });
+    view.onclick = function (ev) {
+      var ics = ev.target.closest('[data-ics]'), rs = ev.target.closest('[data-rsvp]');
+      if (ics) { var e = byKey[ics.getAttribute('data-ics')]; if (e) downloadIcs(e); }
+      if (rs) {
+        var id = +rs.getAttribute('data-rsvp'), on = rs.getAttribute('data-on');
+        (on ? sb.from('event_rsvps').delete().eq('event_id', id) : sb.from('event_rsvps').insert({ event_id: id })).then(function (r) {
+          if (r.error && !/duplicate/i.test(r.error.message)) { toast(errText(r.error)); return; }
+          if (!on) toast('See you there!');
+          reload();
+        });
+      }
+    };
+  }
+  V.calendar = function (q) {
+    var now = new Date(), parts = (q.m || '').split('-');
+    var y = +parts[0] || now.getFullYear(), m = parts[1] ? +parts[1] - 1 : now.getMonth();
+    var first = new Date(y, m, 1), next = new Date(y, m + 1, 1), prev = new Date(y, m - 1, 1);
+    var monthKey = function (d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1); };
+    var sel = q.d || '';
+    view.innerHTML =
+      '<div class="row between"><div class="row"><a class="icon-btn" href="#/account" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">Calendar</h1></div>' +
+      (me.admin ? '<a class="btn btn-gold" style="min-height:40px;font-size:13px" href="#/event/new">+ Add event</a>' : '') + '</div>' +
+      '<div class="row between" style="margin-top:12px"><a class="icon-btn" href="#/calendar?m=' + monthKey(prev) + '" aria-label="Previous month">' + ICON.back + '</a>' +
+      '<b style="font-family:var(--serif);font-size:22px">' + first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) + '</b>' +
+      '<a class="icon-btn" href="#/calendar?m=' + monthKey(next) + '" aria-label="Next month" style="transform:scaleX(-1)">' + ICON.back + '</a></div>' +
+      '<div class="cal-grid" id="cal"></div>' +
+      '<div class="section"><div class="row between"><span class="eyebrow" id="lt">' + (sel ? 'Events on ' + new Date(sel + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : 'This month') + '</span>' + (sel ? '<a class="small" href="#/calendar?m=' + monthKey(first) + '">Show all</a>' : '') + '</div><div id="evl" class="list"><p class="small muted">Loading\u2026</p></div></div>' +
+      (signedIn() ? '' : '<p class="note" style="margin-top:16px"><a href="#/account">Sign in</a> to see member events, Zoom links and to RSVP.</p>');
+    function draw() {
+      loadEvents(first, next).then(function (list) {
+        var cal = document.getElementById('cal'); if (!cal) return;
+        var days = {}; list.forEach(function (e) { var k = ymd(new Date(e.starts_at)); (days[k] = days[k] || []).push(e.kind); });
+        var html = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(function (d) { return '<span class="cal-head" aria-hidden="true">' + d + '</span>'; }).join('');
+        for (var i = 0; i < first.getDay(); i++) html += '<span></span>';
+        for (var d = 1; d < new Date(y, m + 1, 0).getDate() + 1; d++) {
+          var k = y + '-' + pad2(m + 1) + '-' + pad2(d), ev = days[k] || [];
+          var cls = 'cal-day' + (k === ymd(now) ? ' today' : '') + (k === sel ? ' sel' : '') + (ev.length ? ' has' : '');
+          html += '<a class="' + cls + '" href="#/calendar?m=' + y + '-' + pad2(m + 1) + '&d=' + k + '" aria-label="' + d + (ev.length ? ', ' + ev.length + ' event' + (ev.length > 1 ? 's' : '') : '') + '">' + d +
+            (ev.length ? '<span class="dots">' + ev.slice(0, 3).map(function (kind) { return '<i class="dot kind-' + kind + '"></i>'; }).join('') + '</span>' : '') + '</a>';
+        }
+        cal.innerHTML = html;
+        var shown = sel ? list.filter(function (e) { return ymd(new Date(e.starts_at)) === sel; }) : list;
+        document.getElementById('evl').innerHTML = shown.length ? shown.map(eventCard).join('') : '<p class="small muted">' + (sel ? 'Nothing on this day.' : 'No events this month yet.') + '</p>';
+        bindEventCards(shown, draw);
+      });
+    }
+    draw();
+  };
+  // Upcoming events card for the account page.
+  function upcomingCard(el) {
+    var from = new Date(), to = new Date(); to.setDate(to.getDate() + 60);
+    loadEvents(from, to).then(function (list) {
+      if (!el.isConnected) return;
+      var top = list.slice(0, 3);
+      el.innerHTML = '<div class="row between"><span class="eyebrow">Upcoming events</span><a class="small" href="#/calendar">Open calendar</a></div>' +
+        (top.length ? top.map(function (e) {
+          return '<a href="#/calendar?m=' + ymd(new Date(e.starts_at)).slice(0, 7) + '&d=' + ymd(new Date(e.starts_at)) + '" class="up-row"><span class="kind-badge kind-' + esc(e.kind) + '">' + esc(KIND[e.kind]) + '</span><span><b>' + esc(e.title) + '</b><span class="small muted" style="display:block">' + esc(fmtWhen(e.starts_at)) + '</span></span></a>';
+        }).join('') : '<p class="small muted" style="margin:0">Nothing scheduled yet.</p>');
+    });
+  }
+  V.event = function (q, id) {
+    if (!me.admin) { view.innerHTML = '<div class="empty"><h2>Moderators only</h2><a href="#/calendar">Back to calendar</a></div>'; return; }
+    var e = id && id !== 'new' ? eventCache[id] : null;
+    if (id && id !== 'new' && !e) { location.hash = '#/calendar'; return; }
+    function local(iso) { if (!iso) return ''; var d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+    var kind = e ? e.kind : 'meetup', aud = e ? e.audience : 'members';
+    view.innerHTML =
+      '<div class="row"><a class="icon-btn" href="#/calendar" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (e ? 'Edit event' : 'New event') + '</h1></div>' +
+      '<form id="ef" class="section" novalidate>' +
+      '<label class="small muted" for="et">Title</label><input class="field" id="et" maxlength="120" value="' + esc(e ? e.title : '') + '" placeholder="e.g. Zoom chat: chapters 1\u201312">' +
+      '<label class="small muted" for="ek">Type</label><select class="field" id="ek">' + ['meetup', 'zoom', 'other'].map(function (k) { return '<option value="' + k + '"' + (k === kind ? ' selected' : '') + '>' + { meetup: 'In-person meetup', zoom: 'Zoom meetup', other: 'Other event' }[k] + '</option>'; }).join('') + '</select>' +
+      '<label class="small muted" for="es">Starts</label><input class="field" id="es" type="datetime-local" value="' + local(e && e.starts_at) + '">' +
+      '<label class="small muted" for="ee">Ends (optional)</label><input class="field" id="ee" type="datetime-local" value="' + local(e && e.ends_at) + '">' +
+      '<div id="zoomf"><label class="small muted" for="el">Zoom link (starts with https://) \u2014 only signed-in readers see it</label><input class="field" id="el" maxlength="500" inputmode="url" value="' + esc(e && e.link || '') + '" placeholder="https://zoom.us/j/\u2026"></div>' +
+      '<div id="placef"><label class="small muted" for="ep">Location</label><input class="field" id="ep" maxlength="200" value="' + esc(e && e.location || '') + '">' +
+      '<label class="small row" style="gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="epv"' + (!e || e.location_private ? ' checked' : '') + ' style="margin-top:3px"> <span>Private home \u2014 only <b>local members</b> see the address</span></label></div>' +
+      '<label class="small muted" for="ea">Who can see this event?</label><select class="field" id="ea">' + ['public', 'members', 'local'].map(function (k) { return '<option value="' + k + '"' + (k === aud ? ' selected' : '') + '>' + { 'public': 'Everyone (public)', members: 'Club members', local: 'Local members only' }[k] + '</option>'; }).join('') + '</select>' +
+      '<label class="small muted" for="ed">Details (optional)</label><textarea class="field" id="ed" maxlength="2000" placeholder="What to read, what to bring, theme\u2026">' + esc(e && e.details || '') + '</textarea>' +
+      '<p class="small" id="msg" role="alert" style="margin:0;color:var(--gold)"></p>' +
+      '<button class="btn btn-gold btn-block">' + (e ? 'Save changes' : 'Add to calendar') + '</button>' +
+      (e ? '<button type="button" class="btn btn-ghost btn-block" id="edel" style="color:#ff8a9b;border-color:#ff8a9b">Delete event</button>' : '') + '</form>';
+    function toggle() { var z = document.getElementById('ek').value === 'zoom'; document.getElementById('placef').style.display = z ? 'none' : ''; }
+    document.getElementById('ek').addEventListener('change', toggle); toggle();
+    document.getElementById('ef').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var g = function (x) { return document.getElementById(x).value; }, msg = document.getElementById('msg');
+      if (g('et').trim().length < 2) { msg.textContent = 'Add a title.'; return; }
+      if (!g('es')) { msg.textContent = 'Pick a start date and time.'; return; }
+      var link = g('el').trim();
+      if (link && !/^https:\/\//i.test(link)) { msg.textContent = 'The link must start with https://'; return; }
+      var zoom = g('ek') === 'zoom';
+      sb.rpc('admin_save_event', { p_id: e ? e.id : null, p_title: g('et'), p_kind: g('ek'), p_starts: new Date(g('es')).toISOString(), p_ends: g('ee') ? new Date(g('ee')).toISOString() : null,
+        p_details: g('ed'), p_location: zoom ? '' : g('ep'), p_location_private: document.getElementById('epv').checked, p_link: link, p_audience: g('ea') }).then(function (r) {
+        if (r.error) { msg.textContent = errText(r.error); return; }
+        toast(e ? 'Event updated' : 'Event added');
+        var d = new Date(g('es')); location.hash = '#/calendar?m=' + ymd(d).slice(0, 7) + '&d=' + ymd(d);
+      });
+    });
+    var del = document.getElementById('edel');
+    if (del) del.addEventListener('click', function () {
+      if (!confirmInline(del, 'Tap again to delete')) return;
+      sb.rpc('admin_delete_event', { p_id: e.id }).then(function (r) { if (r.error) toast(errText(r.error)); else { toast('Event deleted'); location.hash = '#/calendar'; } });
+    });
+  };
+
+  /* ---------- The Dirty Bird Blog ---------- */
+  var QUILL = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4c-7 0-12 5-13 12l-2 4"/><path d="M20 4c0 7-5 11-11 12"/><path d="M9 11h5"/></svg>';
+  // Safe formatting: text is escaped first, then **bold**, *italic*, paragraphs and line breaks.
+  function formatBody(text) {
+    return esc(text).split(/\n{2,}/).map(function (p) {
+      return '<p>' + p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/\n/g, '<br>') + '</p>';
+    }).join('');
+  }
+  function stars(n) { var s = ''; for (var i = 1; i <= 5; i++) s += i <= n ? '★' : '☆'; return '<span class="stars" aria-label="' + n + ' out of 5 stars">' + s + '</span>'; }
+  function postBook(p) { return p.book_key ? byId(p.book_key) : null; }
+  function postDate(p) { return new Date(p.published_at || p.updated_at || p.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+  function excerpt(t, n) { t = String(t || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s\S*$/, '') + '…' : t; }
+  var blogCache = {};
+  function postCard(p) {
+    var b = postBook(p);
+    return '<a class="card blog-card" href="#/post/' + p.id + '">' +
+      (b ? cover(b, 'sm') : '') + '<div class="info">' +
+      '<span class="row" style="gap:6px"><span class="kind-badge ' + (p.kind === 'review' ? 'kind-meetup' : 'kind-other') + '">' + (p.kind === 'review' ? 'Review' : 'Post') + '</span>' + (p.published ? '' : '<span class="badge" style="margin:0">DRAFT</span>') + '</span>' +
+      '<span class="title">' + esc(p.title) + '</span>' +
+      (p.kind === 'review' && (p.rating || p.spice != null) ? '<span>' + (p.rating ? stars(p.rating) : '') + (p.spice != null ? ' ' + spiceDots(p.spice) : '') + '</span>' : '') +
+      '<span class="small muted">' + esc(p.author_name || 'The Dirty Bird') + ' · ' + postDate(p) + '</span>' +
+      '<span class="small" style="line-height:1.45">' + esc(excerpt(p.body, 130)) + '</span></div></a>';
+  }
+  V.blog = function (q) {
+    var filter = q.f === 'review' ? 'review' : q.f === 'post' ? 'post' : 'all';
+    view.innerHTML =
+      '<div class="blog-head"><span class="eyebrow gold">From the club</span><h1 class="h-page" style="font-size:34px">The Dirty Bird Blog</h1><span class="small muted">Reviews, hot takes and bookish musings from Read Between the Wines.</span></div>' +
+      (me.writer ? '<a class="btn btn-red btn-block" style="margin-top:14px" href="#/write">' + QUILL.replace('<svg', '<svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2"') + ' Write a post</a>' : '') +
+      '<div class="seg seg3" style="margin-top:14px"><button data-f="all" aria-selected="' + (filter === 'all') + '">All</button><button data-f="review" aria-selected="' + (filter === 'review') + '">Reviews</button><button data-f="post" aria-selected="' + (filter === 'post') + '">Posts</button></div>' +
+      '<div id="bl" class="list" style="margin-top:14px"><p class="small muted">Loading…</p></div>';
+    view.querySelector('.seg').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b) location.hash = '#/blog' + (b.getAttribute('data-f') === 'all' ? '' : '?f=' + b.getAttribute('data-f')); });
+    var el = document.getElementById('bl');
+    if (!sb) { el.innerHTML = '<p class="note">The blog needs an internet connection.</p>'; return; }
+    var qy = sb.from('blog_posts').select('id, kind, title, body, book_key, book_title, book_author, rating, spice, published, published_at, created_at, updated_at, author_id, author_name').order('published_at', { ascending: false, nullsFirst: true }).limit(60);
+    if (filter !== 'all') qy = qy.eq('kind', filter);
+    qy.then(function (r) {
+      if (!el.isConnected) return;
+      if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
+      r.data.forEach(function (p) { blogCache[p.id] = p; });
+      var drafts = r.data.filter(function (p) { return !p.published; }), live = r.data.filter(function (p) { return p.published; });
+      el.innerHTML = (drafts.length ? '<span class="eyebrow">Drafts</span>' + drafts.map(postCard).join('') + '<span class="eyebrow" style="margin-top:8px">Published</span>' : '') +
+        (live.length ? live.map(postCard).join('') : '<div class="empty" style="padding:24px 8px"><h2>Fresh off the press soon</h2><p>The first posts are on their way.</p></div>');
+      loadCovers();
+    });
+  };
+  V.post = function (q, id) {
+    view.innerHTML = '<div class="row"><a class="icon-btn" href="#/blog" aria-label="Back">' + ICON.back + '</a></div><p class="small muted">Loading…</p>';
+    var el = view;
+    if (!sb) { el.innerHTML += '<p class="note">The blog needs an internet connection.</p>'; return; }
+    sb.from('blog_posts').select('*').eq('id', +id).then(function (r) {
+      if (!el.isConnected) return;
+      var p = r.data && r.data[0];
+      if (!p) { el.innerHTML = '<div class="empty"><h2>Post not found</h2><a href="#/blog">Back to the blog</a></div>'; return; }
+      blogCache[p.id] = p;
+      var b = postBook(p), canEdit = me.admin || (me.writer && me.user && p.author_id === me.user.id);
+      var bookTitle = b ? b.title : p.book_title, bookAuthor = b ? b.author : p.book_author;
+      el.innerHTML =
+        '<div class="row between"><a class="icon-btn" href="#/blog" aria-label="Back">' + ICON.back + '</a>' + (canEdit ? '<a class="btn btn-ghost" style="min-height:38px;font-size:13px" href="#/write/' + p.id + '">Edit</a>' : '') + '</div>' +
+        '<article class="post">' +
+        '<span class="row" style="gap:6px"><span class="kind-badge ' + (p.kind === 'review' ? 'kind-meetup' : 'kind-other') + '">' + (p.kind === 'review' ? 'Review' : 'Post') + '</span>' + (p.published ? '' : '<span class="badge" style="margin:0">DRAFT — only you and mods can see this</span>') + '</span>' +
+        '<h1 class="post-title">' + esc(p.title) + '</h1>' +
+        '<span class="small muted">By ' + esc(p.author_name || 'The Dirty Bird') + ' · ' + postDate(p) + '</span>' +
+        (p.kind === 'review' && (bookTitle || p.rating) ? '<div class="card card-gold review-box">' + (b ? '<a href="#/book/' + b.id + '" aria-hidden="true" tabindex="-1">' + cover(b, 'sm') + '</a>' : '') +
+          '<div class="info">' + (bookTitle ? (b ? '<a class="title" href="#/book/' + b.id + '">' + esc(bookTitle) + '</a>' : '<span class="title">' + esc(bookTitle) + '</span>') : '') +
+          (bookAuthor ? '<span class="small muted">' + esc(bookAuthor) + '</span>' : '') +
+          (p.rating ? '<span>' + stars(p.rating) + '</span>' : '') + (p.spice != null ? spiceDots(p.spice) : '') +
+          (b ? '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span>' : '') + '</div></div>' : '') +
+        '<div class="post-body">' + formatBody(p.body) + '</div>' +
+        (bookTitle ? '<div class="section"><span class="eyebrow">Get the book</span>' + buyLinks({ title: bookTitle, author: bookAuthor || '' }).slice(0, 2).map(function (l) {
+          return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') +
+          (b ? '' : '<a class="small" href="' + searchHref(bookTitle) + '">Find tropes &amp; pairing for this book →</a>') + '</div>' : '') +
+        '</article>' +
+        (bookTitle ? '<p class="disclosure">As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>' : '');
+      loadCovers();
+    });
+  };
+  V.write = function (q, id) {
+    if (!me.writer) { view.innerHTML = '<div class="empty"><h2>Writers only</h2><p>Ask a moderator for writer access.</p><a href="#/blog">Back to the blog</a></div>'; return; }
+    var p = id ? blogCache[id] : null;
+    if (id && !p) {
+      sb.from('blog_posts').select('*').eq('id', +id).then(function (r) { if (r.data && r.data[0]) { blogCache[id] = r.data[0]; V.write(q, id); } else location.hash = '#/blog'; });
+      view.innerHTML = '<p class="small muted">Loading…</p>'; return;
+    }
+    var kind = p ? p.kind : (q.kind === 'review' ? 'review' : 'post');
+    var bookOpts = BOOKS.slice().sort(function (a, b) { return a.title.localeCompare(b.title); });
+    var curKey = p && p.book_key ? p.book_key : (p && p.book_title ? '__other' : '');
+    view.innerHTML =
+      '<div class="row"><a class="icon-btn" href="' + (p ? '#/post/' + p.id : '#/blog') + '" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (p ? 'Edit post' : 'New post') + '</h1></div>' +
+      '<form id="wf" class="section" novalidate>' +
+      '<div class="seg"><button type="button" data-k="post" aria-selected="' + (kind === 'post') + '">Blog post</button><button type="button" data-k="review" aria-selected="' + (kind === 'review') + '">Book review</button></div>' +
+      '<label class="small muted" for="wt">Title</label><input class="field" id="wt" maxlength="160" value="' + esc(p ? p.title : '') + '" placeholder="' + (kind === 'review' ? 'e.g. Review: worth the hype?' : 'e.g. Our December picks') + '">' +
+      '<div id="revf">' +
+      '<label class="small muted" for="wb">Book</label><select class="field" id="wb"><option value="">— Choose a book —</option>' + bookOpts.map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === curKey ? ' selected' : '') + '>' + esc(b.title) + ' — ' + esc(b.author) + '</option>'; }).join('') + '<option value="__other"' + (curKey === '__other' ? ' selected' : '') + '>Another book (type it in)</option></select>' +
+      '<div id="otherf"><label class="small muted" for="wbt">Book title</label><input class="field" id="wbt" maxlength="200" value="' + esc(p && p.book_title || '') + '"><label class="small muted" for="wba">Author</label><input class="field" id="wba" maxlength="120" value="' + esc(p && p.book_author || '') + '"></div>' +
+      '<div class="row" style="gap:10px"><div style="flex:1"><label class="small muted" for="wr">Rating</label><select class="field" id="wr"><option value="">—</option>' + [5, 4, 3, 2, 1].map(function (n) { return '<option value="' + n + '"' + (p && p.rating === n ? ' selected' : '') + '>' + '★★★★★'.slice(0, n) + ' (' + n + ')</option>'; }).join('') + '</select></div>' +
+      '<div style="flex:1"><label class="small muted" for="wsp">Spice</label><select class="field" id="wsp"><option value="">—</option>' + [0, 1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '"' + (p && p.spice === n ? ' selected' : '') + '>' + n + ' / 5</option>'; }).join('') + '</select></div></div></div>' +
+      '<label class="small muted" for="wbody">Write it</label><textarea class="field" id="wbody" maxlength="20000" style="min-height:260px" placeholder="Blank line = new paragraph. **bold** and *italic* work.">' + esc(p ? p.body : '') + '</textarea>' +
+      '<p class="small" id="msg" role="alert" style="margin:0;color:var(--gold)"></p>' +
+      '<button type="button" class="btn btn-red btn-block" data-save="pub">' + (p && p.published ? 'Update post' : 'Publish') + '</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-save="draft">' + (p && p.published ? 'Unpublish (back to draft)' : 'Save draft') + '</button>' +
+      (p ? '<button type="button" class="btn btn-ghost btn-block" id="wdel" style="color:#ff8a9b;border-color:#ff8a9b">Delete post</button>' : '') + '</form>';
+    function show() {
+      var k = view.querySelector('.seg [aria-selected="true"]').getAttribute('data-k');
+      document.getElementById('revf').style.display = k === 'review' ? '' : 'none';
+      document.getElementById('otherf').style.display = document.getElementById('wb').value === '__other' ? '' : 'none';
+    }
+    view.querySelector('.seg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-k]'); if (!b) return;
+      Array.prototype.forEach.call(this.children, function (c) { c.setAttribute('aria-selected', c === b); }); show();
+    });
+    document.getElementById('wb').addEventListener('change', show); show();
+    Array.prototype.forEach.call(view.querySelectorAll('[data-save]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var msg = document.getElementById('msg'), g = function (x) { return document.getElementById(x).value; };
+        var k = view.querySelector('.seg [aria-selected="true"]').getAttribute('data-k');
+        if (g('wt').trim().length < 2) { msg.textContent = 'Add a title.'; return; }
+        if (!g('wbody').trim()) { msg.textContent = 'Write something first.'; return; }
+        var publish = btn.getAttribute('data-save') === 'pub';
+        var bk = g('wb'), other = bk === '__other';
+        var row = { kind: k, title: g('wt').trim(), body: g('wbody').trim(), published: publish,
+          book_key: k === 'review' && bk && !other ? bk : null,
+          book_title: k === 'review' ? (other ? g('wbt').trim() || null : (byId(bk) ? byId(bk).title : null)) : null,
+          book_author: k === 'review' ? (other ? g('wba').trim() || null : (byId(bk) ? byId(bk).author : null)) : null,
+          rating: k === 'review' && g('wr') ? +g('wr') : null, spice: k === 'review' && g('wsp') !== '' ? +g('wsp') : null };
+        btn.disabled = true;
+        var call = p ? sb.from('blog_posts').update(row).eq('id', p.id).select('id') : sb.from('blog_posts').insert(row).select('id');
+        call.then(function (r) {
+          btn.disabled = false;
+          if (r.error) { msg.textContent = errText(r.error); return; }
+          var newId = p ? p.id : (r.data && r.data[0] && r.data[0].id);
+          delete blogCache[newId];
+          toast(publish ? 'Published!' : 'Saved as draft');
+          location.hash = newId ? '#/post/' + newId : '#/blog';
+        });
+      });
+    });
+    var del = document.getElementById('wdel');
+    if (del) del.addEventListener('click', function () {
+      if (!confirmInline(del, 'Tap again to delete forever')) return;
+      sb.from('blog_posts').delete().eq('id', p.id).then(function (r) { if (r.error) toast(errText(r.error)); else { delete blogCache[p.id]; toast('Post deleted'); location.hash = '#/blog'; } });
+    });
+  };
+  // Latest post teaser for Discover.
+  function blogTeaser(el) {
+    if (!sb) return;
+    sb.from('blog_posts').select('id, kind, title, body, book_key, rating, spice, published, published_at, created_at, updated_at, author_name').eq('published', true).order('published_at', { ascending: false }).limit(1).then(function (r) {
+      var p = r.data && r.data[0]; if (!p || !el.isConnected) return;
+      el.innerHTML = '<div class="row between"><span class="eyebrow">The Dirty Bird Blog</span><a class="small" href="#/blog">All posts</a></div>' + postCard(p);
+      loadCovers();
+    });
+  }
+
   /* ---------- router ---------- */
   function route() {
     var h = parseHash(), seg = h.path.split('/').filter(Boolean), name = seg[0] || 'discover';
     var fresh = view.cloneNode(false); view.parentNode.replaceChild(fresh, view); view = fresh; // drop old listeners
     (V[name] || V.discover)(h.q, seg[1]);
-    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', spin: 'spin', community: 'community', shelf: 'shelf' }[name] || 'discover';
+    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', shelf: 'shelf' }[name] || 'discover';
     document.querySelectorAll('.tabbar a').forEach(function (a) { var on = a.getAttribute('data-tab') === tab; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
   }

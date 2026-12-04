@@ -16,6 +16,8 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **My bookcase.** Mark books Want to read / Reading / Read. Read books stand as spines on wooden shelves between bookends; synced across devices when signed in.
 - **Trope voting.** Readers vote on which tropes fit any book; totals are public.
 - **RSVPs** for the club meetup.
+- **Calendar.** Moderators add in-person meetups, Zoom meetups and other events, visible to everyone, members, or local members. Zoom links only for signed-in readers; private addresses only for local members. RSVP, add to Apple/Google/Outlook calendar.
+- **The Dirty Bird Blog.** Posts and book reviews (stars, spice, book link, buy links) by moderators and writers. Drafts stay private until published.
 - **21+ age gate.**
 
 ## The club tagging sheet
@@ -45,7 +47,7 @@ The site is published with GitHub Pages from the `main` branch. After changing f
 
 ## Database
 
-`supabase/setup.sql` creates every table and security rule (safe to re-run). `supabase/make-me-admin.sql` makes the club owner a moderator.
+`supabase/setup.sql` then `supabase/calendar-blog.sql` create every table and security rule (safe to re-run). `supabase/make-me-admin.sql` makes the club owner a moderator.
 
 ## Roadmap
 
