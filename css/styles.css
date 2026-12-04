@@ -207,7 +207,8 @@ html, body { overflow-x: hidden; }
 .up-row .kind-badge { flex-shrink: 0; margin-top: 2px; }
 
 /* Blog */
-.blog-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.blog-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.blog-logo { width: 100%; max-width: 420px; height: auto; display: block; }
 .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
 .blog-card { display: flex; gap: 12px; text-decoration: none; color: inherit; }
 .blog-card .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }

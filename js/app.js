@@ -1108,7 +1108,7 @@
   V.blog = function (q) {
     var filter = q.f === 'review' ? 'review' : q.f === 'post' ? 'post' : 'all';
     view.innerHTML =
-      '<div class="blog-head"><span class="eyebrow gold">From the club</span><h1 class="h-page" style="font-size:34px">The Dirty Bird Blog</h1><span class="small muted">Reviews, hot takes and bookish musings from Read Between the Wines.</span></div>' +
+      '<div class="blog-head"><h1 class="sr-only">The Dirty Bird Blog</h1><img class="blog-logo" src="icons/dirty-bird-blog.png" alt="The Dirty Bird Blog" width="1000" height="332"><span class="small muted" style="text-align:center">Reviews, hot takes and bookish musings from Read Between the Wines.</span></div>' +
       (me.writer ? '<a class="btn btn-red btn-block" style="margin-top:14px" href="#/write">' + QUILL.replace('<svg', '<svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2"') + ' Write a post</a>' : '') +
       '<div class="seg seg3" style="margin-top:14px"><button data-f="all" aria-selected="' + (filter === 'all') + '">All</button><button data-f="review" aria-selected="' + (filter === 'review') + '">Reviews</button><button data-f="post" aria-selected="' + (filter === 'post') + '">Posts</button></div>' +
       '<div id="bl" class="list" style="margin-top:14px"><p class="small muted">Loading…</p></div>';
@@ -1229,7 +1229,7 @@
     if (!sb) return;
     sb.from('blog_posts').select('id, kind, title, body, book_key, rating, spice, published, published_at, created_at, updated_at, author_name').eq('published', true).order('published_at', { ascending: false }).limit(1).then(function (r) {
       var p = r.data && r.data[0]; if (!p || !el.isConnected) return;
-      el.innerHTML = '<div class="row between"><span class="eyebrow">The Dirty Bird Blog</span><a class="small" href="#/blog">All posts</a></div>' + postCard(p);
+      el.innerHTML = '<div class="row between"><a href="#/blog" aria-label="The Dirty Bird Blog"><img src="icons/dirty-bird-blog.png" alt="The Dirty Bird Blog" style="height:52px;width:auto;display:block"></a><a class="small" href="#/blog">All posts</a></div>' + postCard(p);
       loadCovers();
     });
   }
