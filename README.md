@@ -9,7 +9,7 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **Book pages.** Tropes, spice level, content warnings, a **wine pairing** for every book, and buy links (Amazon paperback, Kindle, Audible, Bookshop.org).
 - **The full library.** Any author or title search also searches Google Books (millions of books, free, no key). Those books get a page with a suggested wine pairing, buy links, and trope voting.
 - **Real covers.** Pulled from Open Library when available, with original gold-line art as a fallback.
-- **Spin the Bottle.** Spin a wine bottle to pick the club's next read: either one spin wins, or **Roulette: last one standing**. The club can edit the shortlist (up to 8 titles).
+- **Spin the Bottle, taking turns.** Moderators set a rotation of local members. Whoever's turn it is builds the club shortlist (up to 8), picks directly or spins (one spin wins, or roulette until one is left — the database draws the result), locks in the pick and passes the turn. Past picks are kept. Anyone can do practice spins that don't count.
 - **Accounts (Supabase).** Sign up with a 21+ birthdate check (birthdate not stored), sign in, password reset, delete account.
 - **Community.** Open lounge for everyone; members-only club room unlocked with the club invite code. Spoiler tags, report, block, delete. Posts auto-hide after 3 reports until a moderator reviews them.
 - **Moderator tools.** Report queue (keep/remove), invite code, member list.
@@ -47,7 +47,7 @@ The site is published with GitHub Pages from the `main` branch. After changing f
 
 ## Database
 
-`supabase/setup.sql` then `supabase/calendar-blog.sql` create every table and security rule (safe to re-run). `supabase/make-me-admin.sql` makes the club owner a moderator.
+`supabase/setup.sql`, then `supabase/calendar-blog.sql` and `supabase/pick-turns.sql`, create every table and security rule (safe to re-run). `supabase/make-me-admin.sql` makes the club owner a moderator.
 
 ## Roadmap
 

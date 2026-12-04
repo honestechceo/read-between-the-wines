@@ -755,6 +755,7 @@
       '<label class="small muted" for="mtn">Theme details (optional)</label><input class="field" id="mtn" maxlength="300" placeholder="e.g. Wear a mask, bring a red wine">' +
       '<span class="small muted">Books come from the club tagging sheet. Add a book there first if it\u2019s not listed.</span>' +
       '<button class="btn btn-gold">Save meetup</button></form></div>' +
+      '<div class="section"><span class="eyebrow">Picking turns</span><div class="card" id="rot" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Loading\u2026</span></div></div>' +
       '<div class="section"><span class="eyebrow">Club invite code</span><div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="small muted">Members type this to unlock the members-only area. Change it any time; existing members keep access.</span>' +
       '<form id="cf" class="row"><label class="sr-only" for="ic">Invite code</label><input class="field" id="ic" autocomplete="off"><button class="btn btn-gold">Save</button></form></div></div>' +
       '<div class="section"><span class="eyebrow">Readers</span><span class="small muted"><b>Online</b> members joined with the invite code. <b>Local</b> members are people you\u2019ve met in person \u2014 they also see private meetup addresses. <b>Writers</b> can post on The Dirty Bird Blog. <b>Mods</b> can do everything here, including writing.</span><div id="ml"><p class="small muted">Loading…</p></div></div>';
@@ -815,7 +816,7 @@
         }).join('') + '</ul>';
       });
     }
-    loadReports(); loadMembers();
+    loadReports(); loadMembers(); rotationEditor(document.getElementById('rot'));
     view.onclick = function (e) {
       var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]'), loc = e.target.closest('[data-local]'), wr = e.target.closest('[data-writer]');
       if (wr) {
@@ -856,7 +857,7 @@
     return '<svg class="ring" viewBox="0 0 310 310" aria-hidden="true"><defs><radialGradient id="tbl"><stop offset="0" stop-color="#3A0A14"/><stop offset="1" stop-color="#120A0C"/></radialGradient></defs><circle cx="155" cy="155" r="154" fill="url(#tbl)" stroke="' + G + '"/><circle cx="155" cy="155" r="140" fill="none" stroke="' + G + '" stroke-width=".6" opacity=".5"/><circle cx="155" cy="155" r="70" fill="none" stroke="' + G + '" stroke-width=".6" stroke-dasharray="2 5" opacity=".7"/>' + dots + '</svg>';
   }
   function shortlist() { return store('shortlist') || CLUB.shortlist.slice(); }
-  V.spin = function () {
+  function practiceSpin() {
     var s = spinState, list = shortlist(), n = list.length, elim = s.mode === 'elim';
     var alive = list.filter(function (t, i) { return s.out.indexOf(i) < 0; });
     var label = 'Ready', text = elim ? 'Each spin knocks one title out' : 'Spin to choose the next read';
@@ -868,7 +869,7 @@
     var winner = (!elim && s.landed !== null && !s.spinning) ? list[s.landed] : (elim && alive.length === 1 ? alive[0] : null);
     var wb = winner && byTitle(winner);
     view.innerHTML =
-      '<h1 class="h-page">Spin the Bottle</h1><p class="small muted" style="margin:4px 0 0">Let fate pick the club’s next read.</p>' +
+      spinHeader('practice') +
       '<div class="seg" style="margin-top:14px"><button data-mode="pick" aria-selected="' + !elim + '">One spin wins</button><button data-mode="elim" aria-selected="' + elim + '">Roulette: last one standing</button></div>' +
       '<div class="table">' + ring() +
       list.map(function (t, i) {
@@ -884,11 +885,11 @@
       '<ul class="shortlist">' + list.map(function (t, i) { return '<li>' + esc(t) + '<button class="btn btn-ghost" style="min-height:36px;font-size:12px" data-rm="' + i + '">Remove</button></li>'; }).join('') + '</ul>' +
       (n < 8 ? '<form id="addf" class="row" style="margin:12px 0"><label class="sr-only" for="addt">Book title</label><input class="field" id="addt" list="titles" placeholder="Add a title…" maxlength="60"><datalist id="titles">' + BOOKS.map(function (b) { return '<option value="' + esc(b.title) + '">'; }).join('') + '</datalist><button class="btn btn-gold">Add</button></form>' : '') + '</details>';
 
-    view.querySelector('.seg').addEventListener('click', function (e) {
+    view.querySelector('[data-mode]').parentNode.addEventListener('click', function (e) {
       var b = e.target.closest('[data-mode]'); if (!b || s.spinning) return;
-      s.mode = b.getAttribute('data-mode'); s.out = []; s.landed = null; V.spin();
+      s.mode = b.getAttribute('data-mode'); s.out = []; s.landed = null; practiceSpin();
     });
-    document.getElementById('reset').addEventListener('click', function () { clearTimeout(s.timer); s.out = []; s.landed = null; s.spinning = false; V.spin(); });
+    document.getElementById('reset').addEventListener('click', function () { clearTimeout(s.timer); s.out = []; s.landed = null; s.spinning = false; practiceSpin(); });
     document.getElementById('spinb').addEventListener('click', function () {
       var idx = list.map(function (t, i) { return i; }).filter(function (i) { return s.out.indexOf(i) < 0; });
       if (s.spinning || idx.length < 2) return;
@@ -896,17 +897,172 @@
       s.rot += 360 * 4 + ((ang - cur + 360) % 360); s.spinning = true; s.landed = null;
       var bottle = document.getElementById('bottle'); bottle.style.setProperty('--rot', s.rot + 'deg');
       this.disabled = true; this.textContent = 'Spinning…';
-      s.timer = setTimeout(function () { s.spinning = false; s.landed = target; if (s.mode === 'elim') s.out.push(target); if (location.hash.indexOf('#/spin') === 0) V.spin(); }, 3300);
+      s.timer = setTimeout(function () { s.spinning = false; s.landed = target; if (s.mode === 'elim') s.out.push(target); if (location.hash.indexOf('#/spin') === 0) practiceSpin(); }, 3300);
     });
     view.querySelectorAll('[data-rm]').forEach(function (b) {
-      b.addEventListener('click', function () { var l = shortlist(); l.splice(+b.getAttribute('data-rm'), 1); store('shortlist', l); s.out = []; s.landed = null; V.spin(); view.querySelector('details').open = true; });
+      b.addEventListener('click', function () { var l = shortlist(); l.splice(+b.getAttribute('data-rm'), 1); store('shortlist', l); s.out = []; s.landed = null; practiceSpin(); view.querySelector('details').open = true; });
     });
     var af = document.getElementById('addf');
     if (af) af.addEventListener('submit', function (e) {
       e.preventDefault(); var v = document.getElementById('addt').value.trim(); if (!v) return;
-      var l = shortlist(); if (l.length >= 8) return; l.push(v); store('shortlist', l); s.out = []; s.landed = null; V.spin(); view.querySelector('details').open = true;
+      var l = shortlist(); if (l.length >= 8) return; l.push(v); store('shortlist', l); s.out = []; s.landed = null; practiceSpin(); view.querySelector('details').open = true;
+    });
+  }
+
+  /* ---------- Spin the Bottle: whose turn it is to pick ---------- */
+  var pickRound = null, officialRot = 0, officialMode = 'pick', officialSpinning = false;
+  function spinHeader(active) {
+    var tabs = me.member ? '<div class="seg" style="margin-top:12px"><a class="seg-a" href="#/spin" aria-current="' + (active === 'club' ? 'page' : 'false') + '">Club pick</a><a class="seg-a" href="#/spin?mode=practice" aria-current="' + (active === 'practice' ? 'page' : 'false') + '">Practice spin</a></div>' : '';
+    return '<div class="row between"><h1 class="h-page">Spin the Bottle</h1><a class="small" href="#/community">Community</a></div>' +
+      '<p class="small muted" style="margin:4px 0 0">' + (active === 'club' ? 'Club members take turns choosing the next read.' : 'Just for fun — practice spins don’t count.') + '</p>' + tabs +
+      (active === 'practice' && !me.member ? '<p class="note" style="margin-top:12px">' + (signedIn() ? 'Club members can see whose turn it is to pick the next read.' : '<a href="#/account">Sign in</a> as a club member to see whose turn it is to pick the next read.') + '</p>' : '');
+  }
+  function bookFromItem(it) { return (it && it.book_key && byId(it.book_key)) || (it && byTitle(it.title)) || null; }
+  function officialSpin() {
+    var r = pickRound, list = r.shortlist || [], n = list.length, out = r.eliminated || [];
+    var alive = []; list.forEach(function (it, i) { if (out.indexOf(i) < 0) alive.push(i); });
+    var locked = !!r.locked_at, can = r.can_pick && !locked;
+    var winIdx = r.result_index != null ? r.result_index : null;
+    var turnLine = !r.picker_id ? 'No turn order yet.' + (me.admin ? ' Set it up in <a href="#/admin">Moderator tools</a>.' : ' A moderator will set it up soon.') :
+      (r.is_me ? '<b>It’s your turn to choose!</b>' : 'It’s <b>' + esc(r.picker_name) + '</b>’s turn to choose.');
+    var label = 'Ready', text = n < 2 ? (can ? 'Add at least 2 books, or pick one directly' : 'Waiting for the shortlist') : (can ? 'Pick one directly, or spin' : 'Waiting for ' + esc(r.picker_name || 'the picker'));
+    if (officialSpinning) { label = 'Spinning'; text = 'The bottle is deciding…'; }
+    else if (winIdx != null && list[winIdx]) { label = out.length ? 'Last one standing' : 'The bottle chose'; text = esc(list[winIdx].title); }
+    else if (out.length) { label = 'Knocked out'; text = esc(list[out[out.length - 1]].title) + ' · ' + alive.length + ' left'; }
+    var spunLine = r.spun_at && !officialSpinning ? '<span class="small muted">Spun by ' + esc(r.spun_by_name || 'the picker') + ' · ' + new Date(r.spun_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span>' : '';
+    var lockedBook = locked ? bookFromItem({ title: r.locked_title, book_key: r.locked_book_key }) : null;
+    var elimMode = officialMode === 'elim' || out.length > 0;
+    view.innerHTML = spinHeader('club') +
+      '<div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:4px"><span style="font-size:15px">' + turnLine + '</span>' +
+      (r.next_name && r.picker_id ? '<span class="small muted">Up next: ' + esc(r.next_name) + '</span>' : '') + '</div>' +
+      (locked ? '<div class="card card-gold" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow gold" style="font-size:10px">Our next read</span>' +
+        '<span style="font-family:var(--serif);font-size:24px;font-weight:600;line-height:1.1">' + esc(r.locked_title) + '</span>' +
+        (r.locked_author ? '<span class="small muted">' + esc(r.locked_author) + '</span>' : '') +
+        '<span class="small muted">Chosen by ' + esc(r.picker_name || 'the picker') + '</span>' +
+        (lockedBook ? '<a class="small" href="#/book/' + lockedBook.id + '">See the book + its pairing (' + esc(lockedBook.wine.name) + ') →</a>' : '') +
+        (r.can_pick ? '<div class="row" style="margin-top:6px;gap:8px"><button class="btn btn-red" style="flex:2" id="pass">Pass the turn' + (r.next_name ? ' to ' + esc(r.next_name) : '') + '</button><button class="btn btn-ghost" style="flex:1" id="unlock">Unlock</button></div>' : '') + '</div>' : '') +
+      (n ? '<div class="table">' + ring() + list.map(function (it, i) {
+        var a = i * 2 * Math.PI / n, x = 50 + 38 * Math.sin(a), y = 50 - 38 * Math.cos(a);
+        var cls = 'seat' + (out.indexOf(i) >= 0 ? ' out' : '') + (!officialSpinning && (winIdx === i || (locked && it.title === r.locked_title)) ? ' hit' : '');
+        return '<div class="' + cls + '" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%">' + esc(it.title) + '</div>';
+      }).join('') + '<div class="bottle" id="bottle" style="--rot:' + officialRot + 'deg">' + BOTTLE + '</div></div>' : '') +
+      (!locked ? '<div class="card card-red" style="margin-top:16px" aria-live="polite"><div class="eyebrow gold" style="font-size:10px">' + esc(label) + '</div><div style="font-family:var(--serif);font-size:22px;font-weight:600">' + text + '</div>' + spunLine + '</div>' : '') +
+      (can && n >= 2 ? '<div class="seg" style="margin-top:14px"><button data-om="pick" aria-selected="' + !elimMode + '"' + (out.length ? ' disabled' : '') + '>One spin wins</button><button data-om="elim" aria-selected="' + elimMode + '">Roulette: last one standing</button></div>' +
+        '<div class="row" style="margin-top:12px"><button class="btn btn-red" style="flex:2;min-height:54px;font-size:16px" id="ospin"' + (officialSpinning || (elimMode && alive.length < 2) ? ' disabled' : '') + '>' + (officialSpinning ? 'Spinning…' : 'Spin for the club') + '</button>' +
+        '<button class="btn btn-ghost" style="flex:1;min-height:54px" id="oreset"' + (r.spun_at ? '' : ' disabled') + '>Reset</button></div>' +
+        (winIdx != null && !officialSpinning ? '<button class="btn btn-gold btn-block" style="margin-top:10px" data-lock="' + winIdx + '">Lock in “' + esc(list[winIdx].title) + '”</button>' : '') : '') +
+      (!can && !locked && r.picker_id && !r.is_me ? '<p class="small muted" style="margin-top:12px">Only ' + esc(r.picker_name) + ' can spin for the club. <a href="#/spin?mode=practice">Try a practice spin →</a></p>' : '') +
+      (can ? '<details class="cw" style="margin-top:16px"' + (n < 2 ? ' open' : '') + '><summary>' + (r.is_me ? 'Your' : esc(r.picker_name || 'The') + '’s') + ' shortlist (' + n + '/8) <span style="color:var(--gold)">Edit</span></summary>' +
+        '<ul class="shortlist">' + list.map(function (it, i) {
+          return '<li><span>' + esc(it.title) + (it.author ? ' <span class="small muted">· ' + esc(it.author) + '</span>' : '') + '</span><span class="row" style="gap:6px"><button class="btn btn-gold" style="min-height:34px;font-size:12px;padding:0 10px" data-lock="' + i + '">Pick this one</button><button class="btn btn-ghost" style="min-height:34px;font-size:12px;padding:0 10px" data-orm="' + i + '">Remove</button></span></li>';
+        }).join('') + '</ul>' +
+        (n < 8 ? '<form id="oadd" style="display:flex;flex-direction:column;gap:8px;margin:12px 0"><label class="sr-only" for="oat">Book title</label><input class="field" id="oat" list="otitles" maxlength="120" placeholder="Add a book title…"><datalist id="otitles">' + BOOKS.map(function (b) { return '<option value="' + esc(b.title) + '">'; }).join('') + '</datalist>' +
+          '<label class="sr-only" for="oaa">Author (optional)</label><input class="field" id="oaa" maxlength="80" placeholder="Author (optional)"><button class="btn btn-gold">Add to shortlist</button></form>' : '') + '</details>' : '') +
+      (r.history && r.history.length ? '<div class="section"><span class="eyebrow">Past picks</span><ul class="shortlist">' + r.history.map(function (h) {
+        var hb = bookFromItem(h);
+        return '<li><span>' + (hb ? '<a href="#/book/' + hb.id + '" style="color:var(--cream)">' + esc(h.title) + '</a>' : esc(h.title)) + '</span><span class="small muted">' + esc(h.picker_name || '') + ' · ' + new Date(h.picked_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) + '</span></li>';
+      }).join('') + '</ul></div>' : '');
+
+    function refresh() { return sb.rpc('get_pick_round').then(function (x) { if (x.data) pickRound = x.data; if (location.hash.indexOf('#/spin') === 0 && !/mode=practice/.test(location.hash)) officialSpin(); }); }
+    function save(items) { return sb.rpc('picker_set_shortlist', { items: items }).then(function (x) { if (x.error) toast(errText(x.error)); return refresh(); }); }
+    var seg = view.querySelector('[data-om]');
+    if (seg) seg.parentNode.addEventListener('click', function (e) { var b = e.target.closest('[data-om]'); if (b && !b.disabled) { officialMode = b.getAttribute('data-om'); officialSpin(); } });
+    var sp = document.getElementById('ospin');
+    if (sp) sp.addEventListener('click', function () {
+      if (officialSpinning) return;
+      var mode = elimMode ? 'elim' : 'pick';
+      sp.disabled = true;
+      sb.rpc('picker_spin', { spin_mode: mode }).then(function (x) {
+        if (x.error) { toast(errText(x.error)); sp.disabled = false; return; }
+        var idx = x.data.index, ang = idx * 360 / n, cur = ((officialRot % 360) + 360) % 360;
+        officialRot += 360 * 4 + ((ang - cur + 360) % 360); officialSpinning = true;
+        var bottle = document.getElementById('bottle'); if (bottle) bottle.style.setProperty('--rot', officialRot + 'deg');
+        sp.textContent = 'Spinning…';
+        setTimeout(function () { officialSpinning = false; refresh(); }, 3300);
+      });
+    });
+    var rs = document.getElementById('oreset');
+    if (rs) rs.addEventListener('click', function () { sb.rpc('picker_reset_spins').then(function (x) { if (x.error) toast(errText(x.error)); officialMode = 'pick'; refresh(); }); });
+    Array.prototype.forEach.call(view.querySelectorAll('[data-lock]'), function (b) {
+      b.addEventListener('click', function () {
+        if (!confirmInline(b, 'Tap again to lock in')) return;
+        sb.rpc('picker_lock', { idx: +b.getAttribute('data-lock') }).then(function (x) { if (x.error) toast(errText(x.error)); else toast('Locked in!'); refresh(); });
+      });
+    });
+    Array.prototype.forEach.call(view.querySelectorAll('[data-orm]'), function (b) {
+      b.addEventListener('click', function () { var items = list.slice(); items.splice(+b.getAttribute('data-orm'), 1); save(items).then(function () { var d = view.querySelector('details'); if (d) d.open = true; }); });
+    });
+    var add = document.getElementById('oadd');
+    if (add) add.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var t = document.getElementById('oat').value.trim(), au = document.getElementById('oaa').value.trim(); if (!t) return;
+      var bk = byTitle(t);
+      save(list.concat([{ title: bk ? bk.title : t, author: au || (bk ? bk.author : null), book_key: bk ? bk.id : null }])).then(function () { var d = view.querySelector('details'); if (d) d.open = true; });
+    });
+    var ps = document.getElementById('pass');
+    if (ps) ps.addEventListener('click', function () {
+      if (!confirmInline(ps, 'Tap again to pass the turn')) return;
+      sb.rpc('pass_turn').then(function (x) { if (x.error) toast(errText(x.error)); else toast('Turn passed' + (r.next_name ? ' to ' + r.next_name : '')); officialRot = 0; refresh(); });
+    });
+    var ul = document.getElementById('unlock');
+    if (ul) ul.addEventListener('click', function () { sb.rpc('picker_unlock').then(function (x) { if (x.error) toast(errText(x.error)); refresh(); }); });
+  }
+  V.spin = function (q) {
+    if (q.mode === 'practice' || !sb || !me.member) { practiceSpin(); return; }
+    view.innerHTML = spinHeader('club') + '<p class="small muted" style="margin-top:14px">Loading…</p>';
+    sb.rpc('get_pick_round').then(function (x) {
+      if (location.hash.indexOf('#/spin') !== 0 || /mode=practice/.test(location.hash)) return;
+      if (x.error || !x.data) { practiceSpin(); return; }
+      pickRound = x.data;
+      if (pickRound.result_index != null && pickRound.shortlist.length) officialRot = pickRound.result_index * 360 / pickRound.shortlist.length;
+      officialSpin();
     });
   };
+
+  /* ---------- moderator tools: picking turns ---------- */
+  function rotationEditor(el) {
+    Promise.all([sb.rpc('get_pick_round'), sb.from('profiles').select('id, display_name, is_local, is_admin').order('display_name')]).then(function (res) {
+      if (!el.isConnected) return;
+      var round = res[0].data || { rotation: [] }, people = (res[1].data || []).filter(function (p) { return p.is_local || p.is_admin; });
+      var order = (round.rotation || []).map(function (x) { return x.user_id; });
+      var mb = document.getElementById('mb'), latest = round.locked_title ? { title: round.locked_title, book_key: round.locked_book_key, picker_name: round.picker_name } : (round.history && round.history[0]);
+      if (mb && latest && !document.getElementById('lph')) {
+        var lb = bookFromItem(latest), hint = document.createElement('div'); hint.id = 'lph'; hint.className = 'small muted';
+        hint.innerHTML = 'Latest club pick: <b style="color:var(--cream)">' + esc(latest.title) + '</b>' + (latest.picker_name ? ' (chosen by ' + esc(latest.picker_name) + ')' : '') +
+          (lb ? ' <button type="button" class="link-btn" style="color:var(--gold);padding:4px 0;min-height:0" id="uselp">Use it</button>' : ' \u2014 add it to the tagging sheet to select it here.');
+        mb.parentNode.insertBefore(hint, mb.nextSibling);
+        var u = document.getElementById('uselp'); if (u) u.addEventListener('click', function () { mb.value = lb.id; toast('Book selected \u2014 tap Save meetup'); });
+      }
+      function name(id) { var p = people.filter(function (x) { return x.id === id; })[0]; return p ? p.display_name : 'Reader'; }
+      function draw() {
+        var avail = people.filter(function (p) { return order.indexOf(p.id) < 0; });
+        el.innerHTML = '<span class="small muted">Who takes turns choosing the next read, in order. Only <b>local members</b> and mods can be in the rotation.' +
+          (round.picker_name ? ' Right now it’s <b>' + esc(round.picker_name) + '</b>’s turn.' : '') + '</span>' +
+          (order.length ? '<ol class="rot-list">' + order.map(function (id, i) {
+            var cur = round.picker_id === id;
+            return '<li' + (cur ? ' class="cur"' : '') + '><span>' + esc(name(id)) + (cur ? ' <span class="badge" style="color:var(--gold)">THEIR TURN</span>' : '') + '</span><span class="row" style="gap:4px">' +
+              '<button class="btn btn-ghost rb" data-up="' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>↑</button><button class="btn btn-ghost rb" data-down="' + i + '" aria-label="Move down"' + (i < order.length - 1 ? '' : ' disabled') + '>↓</button>' +
+              (cur ? '' : '<button class="btn btn-ghost rb" data-turn="' + esc(id) + '">Give turn</button>') + '<button class="btn btn-ghost rb" data-rmr="' + i + '" aria-label="Remove">✕</button></span></li>';
+          }).join('') + '</ol>' : '<p class="small muted" style="margin:6px 0">Nobody in the rotation yet.</p>') +
+          (avail.length ? '<div class="row" style="gap:8px"><label class="sr-only" for="radd">Add to rotation</label><select class="field" id="radd">' + avail.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.display_name) + '</option>'; }).join('') + '</select><button class="btn btn-gold" id="raddb">Add</button></div>' :
+            (people.length ? '' : '<p class="small muted" style="margin:0">Mark people as <b>Local</b> in the Readers list first.</p>')) +
+          '<button class="btn btn-red btn-block" id="rsave" style="margin-top:8px">Save turn order</button>';
+      }
+      draw();
+      el.onclick = function (e) {
+        var t = e.target, i;
+        if (t.closest('[data-up]')) { i = +t.closest('[data-up]').getAttribute('data-up'); order.splice(i - 1, 0, order.splice(i, 1)[0]); draw(); }
+        else if (t.closest('[data-down]')) { i = +t.closest('[data-down]').getAttribute('data-down'); order.splice(i + 1, 0, order.splice(i, 1)[0]); draw(); }
+        else if (t.closest('[data-rmr]')) { order.splice(+t.closest('[data-rmr]').getAttribute('data-rmr'), 1); draw(); }
+        else if (t.id === 'raddb') { var v = document.getElementById('radd').value; if (v && order.indexOf(v) < 0) order.push(v); draw(); }
+        else if (t.id === 'rsave') sb.rpc('admin_set_rotation', { ids: order }).then(function (x) { toast(x.error ? errText(x.error) : 'Turn order saved'); rotationEditor(el); });
+        else if (t.closest('[data-turn]')) {
+          var b = t.closest('[data-turn]'); if (!confirmInline(b, 'Tap again')) return;
+          sb.rpc('admin_set_rotation', { ids: order }).then(function () { return sb.rpc('admin_set_picker', { target: b.getAttribute('data-turn') }); }).then(function (x) { toast(x.error ? errText(x.error) : 'It’s now ' + name(b.getAttribute('data-turn')) + '’s turn'); rotationEditor(el); });
+        }
+      };
+    });
+  }
 
   /* ---------- calendar ---------- */
   var KIND = { meetup: 'Meetup', zoom: 'Zoom', other: 'Event' };
