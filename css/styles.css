@@ -252,3 +252,7 @@ input[type="checkbox"] { accent-color: var(--gold); }
 .rules-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
 .rules-card p:last-child { margin-bottom: 0; }
 .mod-bar { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; border-style: dashed; }
+/* Book page: the story + if you liked this */
+.synopsis { margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: var(--cream); }
+.synopsis.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.like-yours { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; border-color: var(--gold); }

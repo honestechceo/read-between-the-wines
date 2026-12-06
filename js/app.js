@@ -403,8 +403,9 @@
       '<div class="row"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a></div>' +
       '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
       '<div class="chips" style="margin-top:16px">' + b.tropes.map(function (t) { return '<a class="tag" style="text-decoration:none;color:var(--cream)" href="' + searchHref('', [t], 0) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
+      '<div id="syn"></div>' +
       '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
-      '<div id="rv"></div><div id="disc"></div>' +
+      '<div id="rv"></div><div id="sim"></div><div id="disc"></div>' +
       '<details class="cw" style="margin-top:14px"><summary>Content warnings <span style="color:var(--gold)">Show</span></summary><p>' + esc(b.warnings) + '</p></details>' +
       '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Pour while you read</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(b.wine.name) + ' · ' + esc(b.wine.style) + '</div><div class="small muted">' + esc(b.wine.why) + '</div></div></div>' +
       '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
@@ -412,6 +413,7 @@
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
     bindStatus(b.id, function () { V.book(q, id); });
     reviewSection(document.getElementById('rv'), b.id, b.title, b.author); discussSection(document.getElementById('disc'), b.id, b.title);
+    synopsisSection(document.getElementById('syn'), b); similarSection(document.getElementById('sim'), b);
     loadCovers();
   };
 
@@ -443,9 +445,9 @@
         '<div class="book-head">' + extCover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:26px;line-height:1.05">' + esc(b.title) + '</h1>' +
         '<span class="small muted"><a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + (b.year ? ' · ' + esc(b.year) : '') + (b.pages ? ' · ' + b.pages + ' pages' : '') + '</span>' +
         '<span class="small" style="color:var(--gold)">Spice: not rated yet</span></div></div>' +
+        '<div id="syn"></div>' +
         '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
-        '<div id="rv"></div><div id="disc"></div>' +
-        (desc ? '<details class="cw" style="margin-top:14px"><summary>About this book <span style="color:var(--gold)">Read</span></summary><p style="white-space:pre-line">' + esc(desc.length > 1200 ? desc.slice(0, 1200) + '…' : desc) + '</p></details>' : '') +
+        '<div id="rv"></div><div id="sim"></div><div id="disc"></div>' +
         '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Suggested pairing</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(wine.name) + ' · ' + esc(wine.style) + '</div><div class="small muted">' + esc(wine.why) + '</div></div></div>' +
         '<div class="section"><span class="eyebrow">Help tag this book \u00b7 which tropes fit?</span><div class="chips" id="vote">' +
         TROPES.map(function (t) { return '<button type="button" class="chip" aria-pressed="false" data-t="' + esc(t) + '">' + esc(t) + '<span class="n" style="opacity:.75"></span></button>'; }).join('') + '</div>' +
@@ -454,6 +456,7 @@
         '<p class="disclosure">Book details from ' + (b.src === 'ol' ? 'Open Library' : 'Google Books') + '. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
       bindStatus(b.id, function () { V.ext(q, gid); });
       reviewSection(document.getElementById('rv'), b.id, b.title, b.author); discussSection(document.getElementById('disc'), b.id, b.title);
+      synopsisSection(document.getElementById('syn'), b); similarSection(document.getElementById('sim'), b);
       var voteBox = document.getElementById('vote'), mine = [];
       function paintVotes(tally) {
         Array.prototype.forEach.call(voteBox.querySelectorAll('[data-t]'), function (c) {
@@ -540,7 +543,7 @@
     var saved = store('picks'); if (saved && saved.sig === sig && Date.now() - saved.at < 12 * 3600 * 1000) return (picksMem[sig] = Promise.resolve(saved.list));
     var genre = t.topGenres[0] && t.topGenres[0] !== 'romance' ? t.topGenres[0] + ' romance' : 'romance';
     var qs = [];
-    t.topAuthors.slice(0, 1).forEach(function (a) { qs.push({ q: 'inauthor:"' + a + '"', why: 'More from ' + a }); });
+    t.topAuthors.slice(0, 1).forEach(function (a) { qs.push({ q: 'inauthor:"' + a + '"', why: 'More from ' + a }); var ra = readalikesOf(a).authors[0]; if (ra) qs.push({ q: 'inauthor:"' + ra + '"', why: 'If you like ' + a + ', try ' + ra }); });
     t.topTropes.slice(0, 2).forEach(function (x) { qs.push({ q: x.replace('×', '') + ' ' + genre, why: x }); });
     if (!qs.length) qs.push({ q: genre, why: 'Because you read ' + genre });
     var out = [], seen = {};
@@ -584,6 +587,112 @@
       list = list.filter(function (x) { return !statusOf(x.b.id); }).slice(0, compact ? 3 : 8);
       more.innerHTML = list.length ? '<div class="list" style="margin-top:10px">' + list.map(pickCard).join('') + '</div>' :
         (club.length ? '' : '<p class="small muted">No suggestions right now — try again later, or mark a few more books as Read.</p>');
+    });
+  }
+
+  /* ---------- the story (synopsis) and "if you liked this" ---------- */
+  var READALIKES = window.RBTW_READALIKES || [];
+  function normAuthor(a) { return String(a || '').split(',')[0].trim().toLowerCase().replace(/[^a-z]/g, ''); }
+  // Other authors grouped with this one, plus the group label.
+  function readalikesOf(author) {
+    var me = normAuthor(author), out = [], label = '';
+    READALIKES.forEach(function (g) {
+      if (!g.authors.some(function (a) { return normAuthor(a) === me; })) return;
+      if (!label) label = g.label;
+      g.authors.forEach(function (a) { if (normAuthor(a) !== me && out.indexOf(a) < 0) out.push(a); });
+    });
+    return { authors: out, label: label };
+  }
+  function sameGroup(a1, a2) {
+    var x = normAuthor(a1), y = normAuthor(a2);
+    return READALIKES.some(function (g) { var n = g.authors.map(normAuthor); return n.indexOf(x) >= 0 && n.indexOf(y) >= 0; });
+  }
+  function bookTropes(b) { return b.gid ? tropesFromText([b.title, b.cats, plainText(b.desc).slice(0, 800)].join(' ')) : (b.tropes || []); }
+
+  // A short synopsis: the club sheet's Synopsis column, else Google Books / Open Library, remembered on the device.
+  var synCache = store('syn') || {};
+  function findSynopsis(b) {
+    if (b.gid) return Promise.resolve(plainText(b.desc));
+    if (b.synopsis) return Promise.resolve(b.synopsis);
+    if (synCache[b.id]) return Promise.resolve(synCache[b.id]);
+    var q = 'intitle:' + b.title.split(':')[0] + ' inauthor:' + normAuthorLast(b.author);
+    return gbFetch('volumes?printType=books&maxResults=5&q=' + encodeURIComponent(q)).then(function (d) {
+      var hit = (d.items || []).map(function (v) { return v.volumeInfo || {}; }).filter(function (i) { return i.description && i.description.length > 80; })[0];
+      return hit ? plainText(hit.description) : '';
+    }, function () {
+      return olSearch(q, 1).then(function (l) { return l[0] ? olWork(l[0].gid).then(function (w) { return plainText(w.desc); }) : ''; });
+    }).then(function (t) { if (t) { synCache[b.id] = t; store('syn', synCache); } return t; }, function () { return ''; });
+  }
+  function normAuthorLast(a) { return String(a || '').split(/[,&]/)[0].trim().split(' ').slice(-1)[0]; }
+  function synopsisSection(el, b) {
+    if (!el) return;
+    el.innerHTML = '<div class="section"><span class="eyebrow">The story</span><p class="small muted" style="margin:6px 0 0">Loading the synopsis…</p></div>';
+    findSynopsis(b).then(function (text) {
+      if (!el.isConnected) return;
+      text = String(text || '').trim();
+      if (!text) { el.innerHTML = ''; return; }
+      var long = text.length > 420;
+      el.innerHTML = '<div class="section"><span class="eyebrow">The story</span><p class="synopsis' + (long ? ' clamp' : '') + '" style="white-space:pre-line">' + esc(text.length > 2500 ? text.slice(0, 2500) + '…' : text) + '</p>' +
+        (long ? '<button class="link-btn" type="button" id="synmore">Read more</button>' : '') + '</div>';
+      var m = el.querySelector('#synmore');
+      if (m) m.addEventListener('click', function () { var p = el.querySelector('.synopsis'); var open = p.classList.toggle('clamp'); m.textContent = open ? 'Read more' : 'Show less'; });
+    });
+  }
+
+  var simMem = {};
+  function similarSection(el, b) {
+    if (!el) return;
+    var meta = store('extMeta') || {}, m = shelfMap(), myTropes = bookTropes(b), ra = readalikesOf(b.author), au = String(b.author || '').split(',')[0].trim();
+    // 1. Books on your Read shelf that this one is like.
+    var yours = Object.keys(m).filter(function (k) { return (m[k] === 'read' || m[k] === 'reading') && k !== b.id; }).map(function (k) { return bookFor(k, meta); }).filter(Boolean).map(function (r) {
+      var shared = bookTropes(r).filter(function (x) { return myTropes.indexOf(x) >= 0; });
+      var why = normAuthor(r.author) === normAuthor(b.author) ? 'same author' : sameGroup(r.author, b.author) ? 'readers of ' + String(r.author).split(',')[0] + ' love ' + au : shared.length >= 2 ? shared.slice(0, 2).join(' · ') : '';
+      return { r: r, why: why, s: (why === 'same author' ? 5 : 0) + (sameGroup(r.author, b.author) ? 3 : 0) + shared.length };
+    }).filter(function (x) { return x.why; }).sort(function (a, c) { return c.s - a.s; }).slice(0, 2);
+    // 2. Club books like this one.
+    var club = BOOKS.filter(function (c) { return c.id !== b.id && c.title !== b.title && statusOf(c.id) !== 'read'; }).map(function (c) {
+      var shared = (c.tropes || []).filter(function (x) { return myTropes.indexOf(x) >= 0; });
+      var s = shared.length * 2 + (normAuthor(c.author) === normAuthor(b.author) ? 5 : 0) + (sameGroup(c.author, b.author) ? 3 : 0) + (b.genre && c.genre === b.genre ? 1 : 0);
+      var why = normAuthor(c.author) === normAuthor(b.author) ? 'More from ' + au : sameGroup(c.author, b.author) ? 'If you like ' + au : shared.slice(0, 2).join(' · ');
+      return { b: c, s: s, why: why };
+    }).filter(function (x) { return x.s >= 3 && x.why; }).sort(function (a, c) { return c.s - a.s; }).slice(0, 3);
+    el.innerHTML = '<div class="section"><span class="eyebrow">If you liked this, you’ll like…</span>' +
+      (yours.length ? '<div class="card like-yours">' + yours.map(function (x) {
+        return '<p class="small" style="margin:0">Like <a href="' + (x.r.gid ? '#/ext/' + esc(x.r.gid) : '#/book/' + esc(x.r.id)) + '"><b>' + esc(x.r.title) + '</b></a>, which you’ve read <span class="muted">(' + esc(x.why) + ')</span></p>';
+      }).join('') + '</div>' : '') +
+      (ra.label ? '<p class="small muted" style="margin:6px 0 8px">Readers of ' + esc(au) + ' also love ' + esc(ra.authors.slice(0, 3).join(', ')) + ' — ' + esc(ra.label) + '.</p>' : '') +
+      '<div class="list" style="margin-top:8px">' + club.map(pickCard).join('') + '</div><div id="simlib"><p class="small muted">Finding similar books…</p></div></div>';
+    el.onclick = onSave;
+    loadCovers();
+    // 3. The full library: more by this author, then read-alike authors (or matching tropes).
+    var key = b.id;
+    if (!simMem[key]) {
+      var seed = 0; for (var i = 0; i < b.title.length; i++) seed += b.title.charCodeAt(i);
+      var close = ra.authors.slice(0, 5); // the closest group comes first
+      var others = close.slice(seed % Math.max(1, close.length)).concat(close).slice(0, 2);
+      var qs = [{ q: 'inauthor:"' + au + '"', why: 'More from ' + au }].concat(others.map(function (a) { return { q: 'inauthor:"' + a + '"', why: 'If you like ' + au + ', try ' + a }; }));
+      if (!others.length && myTropes.length) qs.push({ q: myTropes.slice(0, 2).join(' ').replace('×', '') + ' romance', why: myTropes.slice(0, 2).join(' · ') });
+      var out = [], seen = {}; seen[normKey(b.title, b.author)] = 1;
+      club.forEach(function (x) { seen[normKey(x.b.title, x.b.author)] = 1; });
+      simMem[key] = qs.reduce(function (p, it) {
+        return p.then(function () {
+          return gbSearch(it.q).then(function (list) {
+            var n = 0;
+            list.forEach(function (x) {
+              var k = normKey(x.title, x.author);
+              if (n >= 3 || seen[k] || x.id === b.id || normAuthor(x.author) !== normAuthor(it.q.replace(/^inauthor:"|"$/g, '')) && it.q.indexOf('inauthor:') === 0) return;
+              seen[k] = 1; n++; out.push({ b: x, why: it.why });
+            });
+          }, function () {});
+        });
+      }, Promise.resolve()).then(function () { return out; });
+    }
+    simMem[key].then(function (list) {
+      var box = el.querySelector('#simlib'); if (!box || !box.isConnected) return;
+      list = list.filter(function (x) { return x.b.id !== b.id && statusOf(x.b.id) !== 'read'; }).slice(0, 8);
+      box.innerHTML = list.length ? '<div class="list" style="margin-top:10px">' + list.map(pickCard).join('') + '</div>' :
+        (club.length ? '' : '<p class="small muted">No similar books found right now.</p>');
+      loadCovers();
     });
   }
 
@@ -2158,7 +2267,7 @@
     var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
     function col(name) { return head.findIndex(function (h) { return h.indexOf(name) === 0; }); }
     var C = { title: col('title'), author: col('author'), genre: col('genre'), tropes: col('tropes'), spice: col('spice'), wine: col('wine'),
-      style: col('wine style'), why: col('why this wine'), warn: col('content warnings'), status: col('status'), cover: col('cover') };
+      style: col('wine style'), why: col('why this wine'), warn: col('content warnings'), status: col('status'), cover: col('cover'), synopsis: col('synopsis') };
     if (C.title < 0 || C.author < 0) return false;
     var changed = false;
     rows.slice(1).forEach(function (r) {
@@ -2178,6 +2287,7 @@
       b.warnings = v('warn') || b.warnings || 'Not listed yet.';
       b.wine = v('wine') ? { name: v('wine'), style: v('style'), why: v('why') } : (b.wine || suggestWine({ title: title, cats: b.genre, desc: '' }));
       if (v('cover')) b.coverOverride = v('cover');
+      if (v('synopsis')) b.synopsis = v('synopsis');
       b.motif = b.motif || motifFor(b.genre, b.tropes);
       if (!b.series) b.series = b.genre;
       if (!existing) BOOKS.push(b);

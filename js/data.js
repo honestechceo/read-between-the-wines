@@ -87,3 +87,16 @@ window.RBTW_CLUB = {
   meetup: '[DATE] · [LOCATION]',
   shortlist: ['Icebreaker', 'The Love Hypothesis', 'Twisted Love', 'Things We Never Got Over', 'Haunting Adeline', 'Powerless']
 };
+
+// Authors readers often enjoy together ("If you like X, try Y"). Groups, not rankings —
+// the club can add, move or remove names. An author can be in more than one group.
+window.RBTW_READALIKES = [
+  { label: 'dark romance', authors: ['Rina Kent', 'H.D. Carlton', 'Penelope Douglas', 'Sophie Lark', 'Monty Jay', 'Navessa Allen', 'Katee Robert', 'Danielle Lori'] },
+  { label: 'dark mafia romance', authors: ['Rina Kent', 'Sophie Lark', 'Danielle Lori', 'Neva Altaj', 'Cora Reilly', 'Natasha Knight'] },
+  { label: 'bully & college romance', authors: ['Rina Kent', 'L.J. Shen', 'Penelope Douglas', 'Ana Huang', 'Monty Jay'] },
+  { label: 'spicy billionaire romance', authors: ['Ana Huang', 'Lauren Asher', 'L.J. Shen', 'Meghan Quinn', 'Rina Kent'] },
+  { label: 'romantasy', authors: ['Sarah J. Maas', 'Rebecca Yarros', 'Jennifer L. Armentrout', 'Holly Black', 'Carissa Broadbent', 'Lauren Roberts', 'Scarlett St. Clair', 'Raven Kennedy', 'Kerri Maniscalco', 'Elise Kova'] },
+  { label: 'sports romance', authors: ['Hannah Grace', 'Elle Kennedy', 'Liz Tomforde', 'Elsie Silver', 'Bal Khabra', 'Sarah Adams'] },
+  { label: 'romantic comedy', authors: ['Emily Henry', 'Ali Hazelwood', 'Tessa Bailey', 'Elena Armas', 'Abby Jimenez', 'Christina Lauren', 'Helen Hoang', 'Lucy Score'] },
+  { label: 'small-town romance', authors: ['Elsie Silver', 'Lucy Score', 'Devney Perry', 'Lauren Asher', 'Tessa Bailey'] }
+];
