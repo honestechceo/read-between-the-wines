@@ -453,6 +453,7 @@
     }
     view.innerHTML =
       '<div class="row between"><h1 class="h-page">My bookcase</h1><a class="btn btn-gold" style="min-height:40px;font-size:13px" href="#/search?add=1">+ Add books</a></div>' +
+      '<p class="small" style="margin:4px 0 0"><a href="#/import">Import from Goodreads, Kindle or a list</a></p>' +
       (signedIn() ? '' : '<p class="small" style="margin:6px 0 0"><a href="#/account">Sign in</a> to keep your shelves on every device.</p>') +
       '<p class="small muted" style="margin:4px 0 0">' + read.length + ' book' + (read.length === 1 ? '' : 's') + ' read' + (thisYear ? ' · ' + thisYear + ' this year' : '') + '</p>' +
       bookcase(read, 'Books you\u2019ve read', 'Books you mark as <b>Read</b> stand here.') +
@@ -463,6 +464,192 @@
     loadCovers();
   };
 
+
+  /* ---------- import books (Goodreads / Kindle file, or pasted titles) ---------- */
+  function parseCSV(text) {
+    var rows = [], row = [], cell = '', q = false, i, c;
+    text = String(text).replace(/^﻿/, '');
+    for (i = 0; i < text.length; i++) {
+      c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (x) { return String(x).trim(); }); });
+  }
+  function cleanTitle(t) { return String(t || '').replace(/\s*[\(\[][^\)\]]*[\)\]]\s*$/g, '').replace(/\s*[\(\[][^\)\]]*[\)\]]\s*$/g, '').trim(); }
+  // Turn a file into [{title, author, isbn, status|null, date}]; status comes from Goodreads shelves.
+  function importRows(text) {
+    var rows = parseCSV(text); if (rows.length < 2) return { kind: 'none', items: [] };
+    var h = rows[0].map(function (x) { return String(x).trim().toLowerCase(); });
+    function col(re) { for (var k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; }
+    var ti = col(/^title$/); if (ti < 0) ti = col(/title/);
+    var ai = col(/^author$/); if (ai < 0) ai = col(/author/);
+    var shelfI = col(/^exclusive shelf$/), isbnI = col(/^isbn13$/), dateI = col(/^date read$/);
+    if (ti < 0) return { kind: 'none', items: [] };
+    var kind = shelfI >= 0 ? 'goodreads' : 'kindle';
+    var map = { 'read': 'read', 'currently-reading': 'reading', 'to-read': 'want' };
+    var items = rows.slice(1).map(function (r) {
+      var d = dateI >= 0 ? String(r[dateI] || '').trim().replace(/\//g, '-') : '';
+      return { title: String(r[ti] || '').trim(), author: ai >= 0 ? String(r[ai] || '').split(/[,;&]| and /)[0].trim() : '',
+        isbn: isbnI >= 0 ? String(r[isbnI] || '').replace(/\D/g, '') : '',
+        status: kind === 'goodreads' ? (map[String(r[shelfI] || '').trim().toLowerCase()] || 'want') : null,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T12:00:00.000Z' : null };
+    }).filter(function (x) { return x.title; });
+    return { kind: kind, items: items };
+  }
+  function pastedRows(text) {
+    return String(text).split(/\n/).map(function (l) {
+      l = l.replace(/^\s*(\d+[\.\)]|[-*•])\s*/, '').trim(); if (!l) return null;
+      var m = l.match(/^(.*?)\s+(?:by|-|–|—)\s+([^-–—]+)$/i);
+      return m ? { title: m[1].trim(), author: m[2].trim(), isbn: '', status: null, date: null } : { title: l, author: '', isbn: '', status: null, date: null };
+    }).filter(Boolean);
+  }
+  function normKey(t, a) { return (cleanTitle(t) + '|' + String(a || '').split(',')[0]).toLowerCase().replace(/[^a-z0-9|]/g, ''); }
+  function gbFirst(q) {
+    return fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=1&q=' + encodeURIComponent(q))
+      .then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) { return d.items && d.items[0] ? gbBook(d.items[0]) : null; });
+  }
+  // Club books first, then the full library (ISBN, then title + author, then a loose search).
+  function matchBook(x) {
+    var t = cleanTitle(x.title), club = byTitle(t) || byTitle(x.title);
+    if (club) return Promise.resolve({ id: club.id, b: club });
+    var tries = [];
+    if (x.isbn.length >= 10) tries.push('isbn:' + x.isbn);
+    tries.push('intitle:' + t.split(':')[0] + (x.author ? ' inauthor:' + x.author.split(' ').slice(-1)[0] : ''));
+    tries.push(t + ' ' + x.author);
+    function next(i) {
+      if (i >= tries.length) return Promise.resolve(null);
+      return gbFirst(tries[i]).then(function (b) { return b ? { id: b.id, b: b } : next(i + 1); }, function () { return next(i + 1); });
+    }
+    return next(0);
+  }
+  var IMPORT_MAX = 400;
+  V.import = function (q) {
+    var mode = q.from === 'paste' ? 'paste' : 'file', pending = null;
+    function draw() {
+      view.innerHTML =
+        '<a class="small" href="#/shelf">‹ My bookcase</a><h1 class="h-page" style="margin-top:6px">Import books</h1>' +
+        '<p class="small muted" style="margin:4px 0 14px">Bring in the books you’ve already got, from Goodreads, Kindle or a list.</p>' +
+        '<div class="seg" role="tablist"><button data-m="file" aria-selected="' + (mode === 'file') + '">Upload a file</button><button data-m="paste" aria-selected="' + (mode === 'paste') + '">Paste titles</button></div>' +
+        (mode === 'file' ?
+          '<details class="cw" style="margin-top:14px"><summary>From Goodreads <span class="small muted">(easiest)</span></summary><p class="small muted">On a computer, open Goodreads → <b>My Books</b> → <b>Import and export</b> (under Tools) → <b>Export Library</b>. Download the file and choose it below. Your Read and Want to read shelves come across as they are.</p></details>' +
+          '<details class="cw"><summary>From Kindle</summary><p class="small muted">On a computer in Chrome, add a free Kindle library exporter extension (search the Chrome Web Store for “Kindle library export CSV”), open your Kindle library at read.amazon.com, export the CSV and choose it below. Kindle lists what you own, so you pick which shelf the books go on.</p></details>' +
+          '<label class="small muted" for="imf" style="display:block;margin-top:12px">Your file (.csv)</label><input class="field" id="imf" type="file" accept=".csv,text/csv">'
+          :
+          '<label class="small muted" for="imt" style="display:block;margin-top:14px">One book per line. Adding the author helps: <i>Fourth Wing by Rebecca Yarros</i></label>' +
+          '<textarea class="field" id="imt" rows="8" placeholder="Fourth Wing by Rebecca Yarros&#10;Icebreaker&#10;Credence - Penelope Douglas"></textarea>') +
+        '<div id="imshelf" style="margin-top:12px"' + (mode === 'file' ? ' hidden' : '') + '><span class="small muted">Put these books on</span>' +
+          '<div class="seg" style="margin-top:6px"><button data-to="read" aria-selected="false">Read</button><button data-to="want" aria-selected="true">Want to read</button></div></div>' +
+        '<button class="btn btn-gold" id="imgo" style="width:100%;margin-top:16px">Find my books</button>' +
+        '<div id="imout" style="margin-top:16px" aria-live="polite"></div>';
+      bind();
+    }
+    function target() { var s = view.querySelector('[data-to][aria-selected="true"]'); return s ? s.getAttribute('data-to') : 'want'; }
+    function bind() {
+      view.querySelector('[data-m]').parentNode.addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b && b.getAttribute('data-m') !== mode) { mode = b.getAttribute('data-m'); draw(); } });
+      view.querySelector('#imshelf').addEventListener('click', function (e) { var b = e.target.closest('[data-to]'); if (!b) return; view.querySelectorAll('[data-to]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); }); });
+      var f = view.querySelector('#imf');
+      if (f) f.addEventListener('change', function () {
+        var file = f.files && f.files[0]; if (!file) return;
+        var rd = new FileReader();
+        rd.onload = function () {
+          pending = importRows(rd.result);
+          var out = view.querySelector('#imout');
+          if (!pending.items.length) { out.innerHTML = '<p class="note">That file doesn’t look like a book list. Choose the CSV from Goodreads or your Kindle exporter.</p>'; return; }
+          view.querySelector('#imshelf').hidden = pending.kind === 'goodreads';
+          out.innerHTML = '<p class="small muted">' + (pending.kind === 'goodreads' ? 'Goodreads file' : 'Book list') + ' with ' + pending.items.length + ' book' + (pending.items.length === 1 ? '' : 's') + '. Tap <b>Find my books</b>.</p>';
+        };
+        rd.readAsText(file);
+      });
+      view.querySelector('#imgo').addEventListener('click', function () {
+        var items;
+        if (mode === 'paste') items = pastedRows(view.querySelector('#imt').value);
+        else items = pending ? pending.items : [];
+        if (!items.length) { toast(mode === 'paste' ? 'Paste at least one title' : 'Choose your file first'); return; }
+        find(items.slice(0, IMPORT_MAX), items.length > IMPORT_MAX);
+      });
+    }
+    function find(items, capped) {
+      var btn = view.querySelector('#imgo'), out = view.querySelector('#imout');
+      btn.disabled = true;
+      var meta = store('extMeta') || {}, have = {}, m = shelfMap();
+      Object.keys(m).forEach(function (k) { var b = bookFor(k, meta); have[k] = 1; if (b) have[normKey(b.title, b.author)] = 1; });
+      var to = target(), results = new Array(items.length), done = 0, idx = 0, seen = {};
+      function step() {
+        if (idx >= items.length) return Promise.resolve();
+        var i = idx++, x = items[i];
+        return matchBook(x).then(function (r) { results[i] = r; }, function () { results[i] = null; }).then(function () {
+          done++; if (out.isConnected) out.innerHTML = '<p class="small muted">Finding your books… ' + done + ' of ' + items.length + '</p>';
+          return step();
+        });
+      }
+      out.innerHTML = '<p class="small muted">Finding your books… 0 of ' + items.length + '</p>';
+      Promise.all([step(), step(), step(), step()]).then(function () {
+        if (!out.isConnected) return;
+        var found = [], missing = [], already = 0;
+        items.forEach(function (x, i) {
+          var r = results[i]; if (!r) { missing.push(x); return; }
+          var k = normKey(r.b.title, r.b.author);
+          if (have[r.id] || have[k] || have[normKey(x.title, x.author)]) { already++; return; }
+          if (seen[r.id] || seen[k]) return; seen[r.id] = seen[k] = 1;
+          found.push({ id: r.id, b: r.b, status: x.status || to, date: x.date });
+        });
+        btn.disabled = false;
+        if (!found.length) {
+          out.innerHTML = '<p class="note">' + (already ? already + ' already on your shelves. ' : '') + (missing.length ? 'Couldn’t find ' + missing.length + '.' : 'Nothing new to add.') + '</p>' + missingList(missing);
+          return;
+        }
+        out.innerHTML =
+          '<div class="row between"><span class="eyebrow">Found ' + found.length + '</span><button class="link-btn" id="imall">Untick all</button></div>' +
+          '<p class="small muted" style="margin:2px 0 8px">Untick anything that isn’t right.' + (already ? ' ' + already + ' already on your shelves.' : '') + (capped ? ' Only the first ' + IMPORT_MAX + ' were checked; import again for the rest.' : '') + '</p>' +
+          '<div class="list">' + found.map(function (f, i) {
+            return '<label class="card result" style="cursor:pointer"><input type="checkbox" checked data-i="' + i + '" style="width:22px;height:22px;flex:none;align-self:center">' +
+              (f.b.gid ? extCover(f.b, 'sm') : cover(f.b, 'sm')) +
+              '<span class="info"><span class="title">' + esc(f.b.title) + '</span><span class="small muted">' + esc(f.b.author) + '</span>' +
+              '<span class="small" style="color:var(--gold)">' + STATUS_LABEL[f.status] + '</span></span></label>';
+          }).join('') + '</div>' + missingList(missing) +
+          '<button class="btn btn-gold" id="imadd" style="width:100%;margin-top:14px">Add ' + found.length + ' book' + (found.length === 1 ? '' : 's') + '</button>';
+        loadCovers();
+        var add = out.querySelector('#imadd');
+        function count() { var n = out.querySelectorAll('[data-i]:checked').length; add.textContent = 'Add ' + n + ' book' + (n === 1 ? '' : 's'); add.disabled = !n; }
+        out.addEventListener('change', count);
+        out.querySelector('#imall').addEventListener('click', function () {
+          var on = this.textContent === 'Tick all'; out.querySelectorAll('[data-i]').forEach(function (c) { c.checked = on; });
+          this.textContent = on ? 'Untick all' : 'Tick all'; count();
+        });
+        add.addEventListener('click', function () {
+          var picked = [].map.call(out.querySelectorAll('[data-i]:checked'), function (c) { return found[+c.getAttribute('data-i')]; });
+          addMany(picked);
+          toast(picked.length + ' book' + (picked.length === 1 ? '' : 's') + ' added');
+          location.hash = '#/shelf';
+        });
+      });
+    }
+    function missingList(list) {
+      if (!list.length) return '';
+      return '<details class="cw" style="margin-top:12px"><summary>Couldn’t find ' + list.length + '</summary><p class="small muted">Try adding these from Search.</p><ul class="small" style="padding-left:18px">' +
+        list.slice(0, 60).map(function (x) { return '<li>' + esc(x.title) + (x.author ? ' · ' + esc(x.author) : '') + '</li>'; }).join('') + '</ul></details>';
+    }
+    draw();
+  };
+  // Shelve many books at once: one local write and one upload.
+  function addMany(list) {
+    var m = shelfMap(), meta = store('extMeta') || {}, fin = store('finished') || {};
+    list.forEach(function (f) {
+      m[f.id] = f.status;
+      if (f.b.gid) meta[f.id] = f.b;
+      if (f.status === 'read' && f.date && !fin[f.id]) fin[f.id] = f.date;
+    });
+    store('shelfMap', m); store('extMeta', meta); store('finished', fin);
+    if (signedIn() && list.length) {
+      var rows = list.map(function (f) { return { book_key: f.id, meta: f.b.gid ? f.b : null, status: f.status, finished_at: f.status === 'read' ? (fin[f.id] || null) : null }; });
+      for (var i = 0; i < rows.length; i += 200) sb.from('shelves').upsert(rows.slice(i, i + 200)).then(function () {});
+    }
+  }
 
   /* ---------- accounts + live data (Supabase) ---------- */
   var sb = (window.supabase && CFG.supabaseUrl && CFG.supabaseKey) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } }) : null;
@@ -1464,7 +1651,7 @@
     var h = parseHash(), seg = h.path.split('/').filter(Boolean), name = seg[0] || 'discover';
     var fresh = view.cloneNode(false); view.parentNode.replaceChild(fresh, view); view = fresh; // drop old listeners
     (V[name] || V.discover)(h.q, seg[1]);
-    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', shelf: 'shelf' }[name] || 'discover';
+    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', import: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', shelf: 'shelf' }[name] || 'discover';
     document.querySelectorAll('.tabbar a').forEach(function (a) { var on = a.getAttribute('data-tab') === tab; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
   }
