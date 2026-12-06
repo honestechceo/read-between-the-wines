@@ -198,7 +198,7 @@
           return '<div class="card result"><a href="#/ext/' + esc(b.gid) + '" tabindex="-1" aria-hidden="true">' + extCover(b) + '</a><div class="info">' +
             '<a class="title" href="#/ext/' + esc(b.gid) + '">' + esc(b.title) + '</a><span class="small muted">' + esc(b.author) + (b.year ? ' · ' + esc(b.year) : '') + '</span>' +
             '<span class="small" style="color:var(--gold)">Not tagged by the club yet</span>' +
-            '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a><button class="btn btn-ghost" data-save="' + esc(b.id) + '">' + (saved.indexOf(b.id) >= 0 ? '✓ Saved' : '+ Shelf') + '</button></div></div></div>';
+            '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a>' + shelfButtons(b.id) + '</div></div></div>';
         }).join('') + '</div>';
     }).catch(function () { if (el.isConnected) el.innerHTML = '<p class="small muted">Couldn’t reach the full library right now. Try again in a moment.</p>'; });
   }
@@ -302,16 +302,17 @@
       '<div class="row"><a class="icon-btn" href="#/" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (r.scored || minSpice ? 'Your matches' : 'Browse all') + '</h1></div>' +
       '<form id="f" style="margin-top:8px"><label class="sr-only" for="q">Search</label><div class="search">' + ICON.search + '<input id="q" type="search" value="' + esc(text) + '" placeholder="Search authors, titles, tropes, wine…"></div></form>' +
       (pills.length ? '<div class="chips" style="margin-top:10px">' + pills.join('') + '</div>' : '') +
+      (q.add ? '<p class="note" style="margin-top:10px">Search a title or author, then tap <b>Read</b> or <b>Want to read</b> to put it on your shelves. <a href="#/shelf">Done</a></p>' : '') +
       '<p class="small muted" style="margin:12px 0">' + (libQuery ? 'Club-tagged · ' : '') + r.results.length + ' book' + (r.results.length === 1 ? '' : 's') + (r.scored ? ' · best match first' : '') + '</p>' +
       (r.results.length ? '<div class="list">' + r.results.map(function (x) {
-        var b = x.b, isSaved = saved.indexOf(b.id) >= 0;
+        var b = x.b;
         return '<div class="card result">' + '<a href="#/book/' + b.id + '" tabindex="-1" aria-hidden="true">' + cover(b) + '</a>' +
           '<div class="info"><a class="title" href="#/book/' + b.id + '">' + esc(b.title) + '</a>' +
           '<span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.genre) + '</span>' +
           '<span>' + spiceDots(b.spice) + (r.scored ? ' <span class="small" style="color:var(--gold)">· ' + x.score + '% match</span>' : '') + '</span>' +
           '<span class="small muted">Pair with ' + esc(b.wine.name) + '</span>' +
           '<div class="actions"><a class="btn btn-gold" href="' + esc(buyLinks(b)[0].url) + '" target="_blank" rel="noopener sponsored">Buy</a>' +
-          '<button class="btn btn-ghost" data-save="' + b.id + '">' + (isSaved ? '✓ Saved' : '+ Shelf') + '</button></div></div></div>';
+          shelfButtons(b.id) + '</div></div></div>';
       }).join('') + '</div>' : '<div class="empty" style="padding:20px 10px"><h2>No club-tagged matches… yet</h2><p>Try fewer tropes or a lower spice level' + (libQuery ? ', or see the full library below.' : '.') + '</p></div>') +
       (libQuery ? '<div id="more" class="section" style="margin-top:26px"></div>' : '') +
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through links in this app, at no extra cost to you. Tropes and spice levels are club tags and may differ from your read.</p>';
@@ -320,10 +321,19 @@
     loadCovers();
     if (libQuery) moreFromLibrary(document.getElementById('more'), libQuery, text ? 'More from the full library' : 'Possible matches · not verified');
   };
+  // Quick shelving buttons for result cards: Read and Want to read.
+  function shelfButtons(id) {
+    var st = statusOf(id);
+    return '<button class="btn ' + (st === 'read' ? 'btn-gold' : 'btn-ghost') + '" data-shelf="' + esc(id) + '" data-st="read" aria-pressed="' + (st === 'read') + '">' + (st === 'read' ? '\u2713 Read' : 'Read') + '</button>' +
+      '<button class="btn ' + (st === 'want' ? 'btn-gold' : 'btn-ghost') + '" data-shelf="' + esc(id) + '" data-st="want" aria-pressed="' + (st === 'want') + '">' + (st === 'want' ? '\u2713 Want' : 'Want to read') + '</button>';
+  }
   function onSave(e) {
-    var b = e.target.closest('[data-save]'); if (!b) return;
-    var on = toggleShelf(b.getAttribute('data-save'));
-    b.textContent = on ? '✓ Saved' : '+ Shelf';
+    var b = e.target.closest('[data-shelf]'); if (!b) return;
+    var id = b.getAttribute('data-shelf'), st = b.getAttribute('data-st'), off = statusOf(id) === st;
+    setStatus(id, off ? null : st);
+    toast(off ? 'Removed from your shelf' : st === 'read' ? 'Added to your bookcase' : 'Added to Want to read');
+    var box = b.parentNode, buy = box.querySelector('a.btn');
+    box.innerHTML = (buy ? buy.outerHTML : '') + shelfButtons(id);
   }
 
   V.book = function (q, id) {
@@ -334,12 +344,14 @@
       '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
       '<div class="chips" style="margin-top:16px">' + b.tropes.map(function (t) { return '<a class="tag" style="text-decoration:none;color:var(--cream)" href="' + searchHref('', [t], 0) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
       '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
+      '<div id="rv"></div>' +
       '<details class="cw" style="margin-top:14px"><summary>Content warnings <span style="color:var(--gold)">Show</span></summary><p>' + esc(b.warnings) + '</p></details>' +
       '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Pour while you read</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(b.wine.name) + ' · ' + esc(b.wine.style) + '</div><div class="small muted">' + esc(b.wine.why) + '</div></div></div>' +
       '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
       '<a class="card card-red row between" style="margin-top:14px;text-decoration:none;color:var(--cream)" href="#/community">Discuss this book <span style="color:var(--gold)">→</span></a>' +
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
     bindStatus(b.id, function () { V.book(q, id); });
+    reviewSection(document.getElementById('rv'), b.id, b.title, b.author);
     loadCovers();
   };
 
@@ -358,6 +370,7 @@
         '<span class="small muted"><a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + (b.year ? ' · ' + esc(b.year) : '') + (b.pages ? ' · ' + b.pages + ' pages' : '') + '</span>' +
         '<span class="small" style="color:var(--gold)">Spice: not rated yet</span></div></div>' +
         '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
+        '<div id="rv"></div>' +
         (desc ? '<details class="cw" style="margin-top:14px"><summary>About this book <span style="color:var(--gold)">Read</span></summary><p style="white-space:pre-line">' + esc(desc.length > 1200 ? desc.slice(0, 1200) + '…' : desc) + '</p></details>' : '') +
         '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Suggested pairing</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(wine.name) + ' · ' + esc(wine.style) + '</div><div class="small muted">' + esc(wine.why) + '</div></div></div>' +
         '<div class="section"><span class="eyebrow">Help tag this book \u00b7 which tropes fit?</span><div class="chips" id="vote">' +
@@ -366,6 +379,7 @@
         '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
         '<p class="disclosure">Book details from Google Books. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
       bindStatus(b.id, function () { V.ext(q, gid); });
+      reviewSection(document.getElementById('rv'), b.id, b.title, b.author);
       var voteBox = document.getElementById('vote'), mine = [];
       function paintVotes(tally) {
         Array.prototype.forEach.call(voteBox.querySelectorAll('[data-t]'), function (c) {
@@ -422,8 +436,15 @@
     // Fit spines per shelf to the screen width.
     var inner = Math.min(560, window.innerWidth) - 40 - 24 - 72;
     var perRow = Math.max(4, Math.floor(inner / 36));
-    var rows = []; for (var i = 0; i < read.length; i += perRow) rows.push(read.slice(i, i + perRow));
-    if (!rows.length) rows.push([]);
+    function bookcase(items, label, empty) {
+      var rows = []; for (var i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
+      if (!rows.length) rows.push([]);
+      return '<div class="bookcase" role="list" aria-label="' + esc(label) + '">' + rows.map(function (row) {
+        return '<div class="case-row"><div class="case-books">' + BOOKEND_L +
+          (row.length ? row.map(function (x) { return '<span role="listitem">' + spine(x.b, x.id) + '</span>'; }).join('') : '<span class="case-empty">' + empty + '</span>') +
+          BOOKEND_R + '</div><div class="plank"></div></div>';
+      }).join('') + '</div>';
+    }
     function card(x) {
       var b = x.b;
       return '<a class="card result" href="' + bookHref(b) + '" style="text-decoration:none;color:inherit">' + (b.gid ? extCover(b, 'sm') : cover(b, 'sm')) +
@@ -431,18 +452,13 @@
         (b.gid ? '' : spiceDots(b.spice)) + '<span class="small muted">Pair with ' + esc(b.gid ? suggestWine(b).name : b.wine.name) + '</span></div></a>';
     }
     view.innerHTML =
-      '<div class="row between"><h1 class="h-page">My bookcase</h1>' + (signedIn() ? '' : '<a class="small" href="#/account">Sign in to sync</a>') + '</div>' +
+      '<div class="row between"><h1 class="h-page">My bookcase</h1><a class="btn btn-gold" style="min-height:40px;font-size:13px" href="#/search?add=1">+ Add books</a></div>' +
+      (signedIn() ? '' : '<p class="small" style="margin:6px 0 0"><a href="#/account">Sign in</a> to keep your shelves on every device.</p>') +
       '<p class="small muted" style="margin:4px 0 0">' + read.length + ' book' + (read.length === 1 ? '' : 's') + ' read' + (thisYear ? ' · ' + thisYear + ' this year' : '') + '</p>' +
-      '<div class="bookcase" role="list" aria-label="Books you’ve read">' +
-      rows.map(function (row, ri) {
-        return '<div class="case-row"><div class="case-books">' + BOOKEND_L +
-          (row.length ? row.map(function (x) { return '<span role="listitem">' + spine(x.b, x.id) + '</span>'; }).join('') :
-            '<span class="case-empty">Books you mark as <b>Read</b> stand here.</span>') +
-          BOOKEND_R + '</div><div class="plank"></div></div>';
-      }).join('') + '</div>' +
+      bookcase(read, 'Books you\u2019ve read', 'Books you mark as <b>Read</b> stand here.') +
       (reading.length ? '<div class="section"><span class="eyebrow">Reading now</span><div class="list">' + reading.map(card).join('') + '</div></div>' : '') +
-      '<div class="section"><span class="eyebrow">Want to read</span>' + (want.length ? '<div class="list">' + want.map(card).join('') + '</div>' :
-        '<p class="small muted" style="margin:0">Nothing here yet. <a href="#/search">Find your next read</a>.</p>') + '</div>' +
+      '<div class="section"><div class="row between"><span class="eyebrow">Want to read</span><span class="small muted">' + want.length + ' book' + (want.length === 1 ? '' : 's') + '</span></div>' +
+      bookcase(want, 'Books you want to read', 'Books you mark as <b>Want to read</b> wait here.') + '</div>' +
       (signedIn() ? '<p class="small muted" style="margin-top:20px">Synced to your account — it follows you to every device.</p>' : '<p class="note" style="margin-top:20px">Saved on this device. <a href="#/account">Sign in</a> to keep your bookcase on every device.</p>');
     loadCovers();
   };
@@ -1238,6 +1254,36 @@
     });
   };
 
+  // Blog reviews of this book, plus Write a review / review list buttons for writers.
+  function writeHref(key, title, author) {
+    return '#/write?kind=review&book=' + encodeURIComponent(key) + '&t=' + encodeURIComponent(title || '') + '&a=' + encodeURIComponent(author || '');
+  }
+  function reviewSection(el, key, title, author) {
+    if (!el || !sb) return;
+    var listP = me.writer ? sb.from('blog_review_queue').select('id').eq('book_key', key) : Promise.resolve({ data: [] });
+    Promise.all([sb.rpc('book_reviews', { p_key: key, p_title: title }), listP]).then(function (res) {
+      if (!el.isConnected) return;
+      var revs = res[0].data || [], queued = (res[1].data || []).length > 0;
+      if (!revs.length && !me.writer) { el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="card review-strip">' +
+        '<a href="#/blog" aria-label="The Dirty Bird Blog"><img src="icons/dirty-bird-blog.png" alt="The Dirty Bird Blog" style="height:40px;width:auto;display:block"></a>' +
+        (revs.length ? revs.map(function (r) {
+          return '<a class="rev-link" href="#/post/' + r.id + '"><span>' + (r.rating ? stars(r.rating) + ' ' : '') + '<b>' + esc(r.title) + '</b></span><span class="small muted">' + esc(r.author_name || '') + ' \u00b7 Read the review \u2192</span></a>';
+        }).join('') : '<span class="small muted">Not reviewed on the blog yet.</span>') +
+        (me.writer ? '<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn btn-red" style="flex:1;min-height:42px;font-size:13px" href="' + writeHref(key, title, author) + '">Write a review</a>' +
+          '<button class="btn ' + (queued ? 'btn-gold' : 'btn-ghost') + '" style="flex:1;min-height:42px;font-size:13px" id="rq-toggle">' + (queued ? '\u2713 On my review list' : 'Add to my review list') + '</button></div>' : '') +
+        '</div>';
+      var t = document.getElementById('rq-toggle');
+      if (t) t.addEventListener('click', function () {
+        (queued ? sb.from('blog_review_queue').delete().eq('book_key', key) : sb.from('blog_review_queue').insert({ book_key: key, title: title, author: author || null, added_by: me.user.id })).then(function (r) {
+          if (r.error && !/duplicate/i.test(r.error.message)) { toast(errText(r.error)); return; }
+          toast(queued ? 'Removed from your review list' : 'Added to your review list');
+          reviewSection(el, key, title, author);
+        });
+      });
+    });
+  }
+
   /* ---------- The Dirty Bird Blog ---------- */
   var QUILL = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4c-7 0-12 5-13 12l-2 4"/><path d="M20 4c0 7-5 11-11 12"/><path d="M9 11h5"/></svg>';
   // Safe formatting: text is escaped first, then **bold**, *italic*, paragraphs and line breaks.
@@ -1267,12 +1313,14 @@
       '<div class="blog-head"><h1 class="sr-only">The Dirty Bird Blog</h1><img class="blog-logo" src="icons/dirty-bird-blog.png" alt="The Dirty Bird Blog" width="1000" height="332"><span class="small muted" style="text-align:center">Reviews, hot takes and bookish musings from Read Between the Wines.</span></div>' +
       (me.writer ? '<a class="btn btn-red btn-block" style="margin-top:14px" href="#/write">' + QUILL.replace('<svg', '<svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2"') + ' Write a post</a>' : '') +
       '<div class="seg seg3" style="margin-top:14px"><button data-f="all" aria-selected="' + (filter === 'all') + '">All</button><button data-f="review" aria-selected="' + (filter === 'review') + '">Reviews</button><button data-f="post" aria-selected="' + (filter === 'post') + '">Posts</button></div>' +
+      (me.writer ? '<div id="rql" class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"><span class="small muted">Loading your review list\u2026</span></div>' : '') +
       '<div id="bl" class="list" style="margin-top:14px"><p class="small muted">Loading…</p></div>';
     view.querySelector('.seg').addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b) location.hash = '#/blog' + (b.getAttribute('data-f') === 'all' ? '' : '?f=' + b.getAttribute('data-f')); });
     var el = document.getElementById('bl');
     if (!sb) { el.innerHTML = '<p class="note">The blog needs an internet connection.</p>'; return; }
     var qy = sb.from('blog_posts').select('id, kind, title, body, book_key, book_title, book_author, rating, spice, published, published_at, created_at, updated_at, author_id, author_name').order('published_at', { ascending: false, nullsFirst: true }).limit(60);
     if (filter !== 'all') qy = qy.eq('kind', filter);
+    if (me.writer) reviewList(document.getElementById('rql'));
     qy.then(function (r) {
       if (!el.isConnected) return;
       if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
@@ -1283,6 +1331,23 @@
       loadCovers();
     });
   };
+  function reviewList(el) {
+    sb.from('blog_review_queue').select('id, book_key, title, author, created_at').order('created_at', { ascending: true }).then(function (r) {
+      if (!el || !el.isConnected) return;
+      var items = r.data || [];
+      el.innerHTML = '<div class="row between"><span class="eyebrow gold">Your review list</span><span class="small muted">' + items.length + ' book' + (items.length === 1 ? '' : 's') + '</span></div>' +
+        (items.length ? '<ul class="shortlist">' + items.map(function (it) {
+          var bk = byId(it.book_key), href = bk ? '#/book/' + bk.id : (it.book_key.indexOf('gb:') === 0 ? '#/ext/' + encodeURIComponent(it.book_key.slice(3)) : searchHref(it.title));
+          return '<li><a href="' + href + '" style="color:var(--cream);text-decoration:none">' + esc(it.title) + (it.author ? ' <span class="small muted">\u00b7 ' + esc(it.author) + '</span>' : '') + '</a>' +
+            '<span class="row" style="gap:6px"><a class="btn btn-red" style="min-height:34px;font-size:12px;padding:0 10px" href="' + writeHref(it.book_key, it.title, it.author) + '">Write it</a>' +
+            '<button class="btn btn-ghost" style="min-height:34px;font-size:12px;padding:0 10px" data-rql="' + it.id + '">Remove</button></span></li>';
+        }).join('') + '</ul>' : '<span class="small muted">Tap <b>Add to my review list</b> on any book page to plan your next reviews.</span>');
+      el.onclick = function (e) {
+        var b = e.target.closest('[data-rql]'); if (!b) return;
+        sb.from('blog_review_queue').delete().eq('id', +b.getAttribute('data-rql')).then(function () { toast('Removed from your review list'); reviewList(el); });
+      };
+    });
+  }
   V.post = function (q, id) {
     view.innerHTML = '<div class="row"><a class="icon-btn" href="#/blog" aria-label="Back">' + ICON.back + '</a></div><p class="small muted">Loading…</p>';
     var el = view;
@@ -1322,16 +1387,19 @@
       view.innerHTML = '<p class="small muted">Loading…</p>'; return;
     }
     var kind = p ? p.kind : (q.kind === 'review' ? 'review' : 'post');
+    var preKey = !p && q.book ? q.book : null, preBook = preKey ? byId(preKey) : null;
     var bookOpts = BOOKS.slice().sort(function (a, b) { return a.title.localeCompare(b.title); });
-    var curKey = p && p.book_key ? p.book_key : (p && p.book_title ? '__other' : '');
+    var curKey = p && p.book_key && byId(p.book_key) ? p.book_key : (p && (p.book_title || p.book_key) ? '__other' : (preBook ? preBook.id : (preKey ? '__other' : '')));
+    var otherKey = p ? (p.book_key && !byId(p.book_key) ? p.book_key : '') : (preKey && !preBook ? preKey : '');
+    var preTitle = p ? (p.book_title || '') : (preKey && !preBook ? (q.t || '') : ''), preAuthor = p ? (p.book_author || '') : (preKey && !preBook ? (q.a || '') : '');
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="' + (p ? '#/post/' + p.id : '#/blog') + '" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">' + (p ? 'Edit post' : 'New post') + '</h1></div>' +
       '<form id="wf" class="section" novalidate>' +
       '<div class="seg"><button type="button" data-k="post" aria-selected="' + (kind === 'post') + '">Blog post</button><button type="button" data-k="review" aria-selected="' + (kind === 'review') + '">Book review</button></div>' +
-      '<label class="small muted" for="wt">Title</label><input class="field" id="wt" maxlength="160" value="' + esc(p ? p.title : '') + '" placeholder="' + (kind === 'review' ? 'e.g. Review: worth the hype?' : 'e.g. Our December picks') + '">' +
+      '<label class="small muted" for="wt">Title</label><input class="field" id="wt" maxlength="160" value="' + esc(p ? p.title : (preKey && (q.t || preBook) ? 'Review: ' + (preBook ? preBook.title : q.t) : '')) + '" placeholder="' + (kind === 'review' ? 'e.g. Review: worth the hype?' : 'e.g. Our December picks') + '">' +
       '<div id="revf">' +
       '<label class="small muted" for="wb">Book</label><select class="field" id="wb"><option value="">— Choose a book —</option>' + bookOpts.map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === curKey ? ' selected' : '') + '>' + esc(b.title) + ' — ' + esc(b.author) + '</option>'; }).join('') + '<option value="__other"' + (curKey === '__other' ? ' selected' : '') + '>Another book (type it in)</option></select>' +
-      '<div id="otherf"><label class="small muted" for="wbt">Book title</label><input class="field" id="wbt" maxlength="200" value="' + esc(p && p.book_title || '') + '"><label class="small muted" for="wba">Author</label><input class="field" id="wba" maxlength="120" value="' + esc(p && p.book_author || '') + '"></div>' +
+      '<div id="otherf"><label class="small muted" for="wbt">Book title</label><input class="field" id="wbt" maxlength="200" value="' + esc(preTitle) + '"><label class="small muted" for="wba">Author</label><input class="field" id="wba" maxlength="120" value="' + esc(preAuthor) + '"></div>' +
       '<div class="row" style="gap:10px"><div style="flex:1"><label class="small muted" for="wr">Rating</label><select class="field" id="wr"><option value="">—</option>' + [5, 4, 3, 2, 1].map(function (n) { return '<option value="' + n + '"' + (p && p.rating === n ? ' selected' : '') + '>' + '★★★★★'.slice(0, n) + ' (' + n + ')</option>'; }).join('') + '</select></div>' +
       '<div style="flex:1"><label class="small muted" for="wsp">Spice</label><select class="field" id="wsp"><option value="">—</option>' + [0, 1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '"' + (p && p.spice === n ? ' selected' : '') + '>' + n + ' / 5</option>'; }).join('') + '</select></div></div></div>' +
       '<label class="small muted" for="wbody">Write it</label><textarea class="field" id="wbody" maxlength="20000" style="min-height:260px" placeholder="Blank line = new paragraph. **bold** and *italic* work.">' + esc(p ? p.body : '') + '</textarea>' +
@@ -1358,7 +1426,7 @@
         var publish = btn.getAttribute('data-save') === 'pub';
         var bk = g('wb'), other = bk === '__other';
         var row = { kind: k, title: g('wt').trim(), body: g('wbody').trim(), published: publish,
-          book_key: k === 'review' && bk && !other ? bk : null,
+          book_key: k === 'review' ? (bk && !other ? bk : (other && otherKey ? otherKey : null)) : null,
           book_title: k === 'review' ? (other ? g('wbt').trim() || null : (byId(bk) ? byId(bk).title : null)) : null,
           book_author: k === 'review' ? (other ? g('wba').trim() || null : (byId(bk) ? byId(bk).author : null)) : null,
           rating: k === 'review' && g('wr') ? +g('wr') : null, spice: k === 'review' && g('wsp') !== '' ? +g('wsp') : null };
@@ -1369,6 +1437,7 @@
           if (r.error) { msg.textContent = errText(r.error); return; }
           var newId = p ? p.id : (r.data && r.data[0] && r.data[0].id);
           delete blogCache[newId];
+          if (publish && row.book_key) sb.from('blog_review_queue').delete().eq('book_key', row.book_key).then(function () {});
           toast(publish ? 'Published!' : 'Saved as draft');
           location.hash = newId ? '#/post/' + newId : '#/blog';
         });

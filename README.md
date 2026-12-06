@@ -13,11 +13,11 @@ It runs in any phone or computer browser and can be added to the home screen lik
 - **Accounts (Supabase).** Sign up with a 21+ birthdate check (birthdate not stored), sign in, password reset, delete account.
 - **Community.** Open lounge for everyone; members-only club room unlocked with the club invite code. Spoiler tags, report, block, delete. Posts auto-hide after 3 reports until a moderator reviews them.
 - **Moderator tools.** Report queue (keep/remove), invite code, member list.
-- **My bookcase.** Mark books Want to read / Reading / Read. Read books stand as spines on wooden shelves between bookends; synced across devices when signed in.
+- **My bookcase.** Tap Read or Want to read on any book, in search results or on its page (club books and the full Google Books library). Two bookcases, Read and Want to read, show spines between bookends; Reading now sits above them. "+ Add books" on the shelf opens search. Synced across devices when signed in.
 - **Trope voting.** Readers vote on which tropes fit any book; totals are public.
 - **RSVPs** for the club meetup.
 - **Calendar.** Moderators add in-person meetups, Zoom meetups and other events, visible to everyone, members, or local members. Zoom links only for signed-in readers; private addresses only for local members. RSVP, add to Apple/Google/Outlook calendar.
-- **The Dirty Bird Blog.** Posts and book reviews (stars, spice, book link, buy links) by moderators and writers. Drafts stay private until published.
+- **The Dirty Bird Blog.** Posts and book reviews (stars, spice, book link, buy links) by moderators and writers. Drafts stay private until published. Every book page shows its blog review, if there is one. Moderators and writers get "Write a review" and "Add to my review list" on any book; the review list (on the Blog page, visible only to them) is how the blog's owner picks which books to review next. Publishing a review takes the book off the list. Database: `supabase/review-list.sql`.
 - **21+ age gate.**
 
 ## The club tagging sheet
