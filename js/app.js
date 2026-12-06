@@ -129,7 +129,7 @@
   }
   function gbCover(b) {
     var q = 'intitle:' + b.title.split(':')[0] + ' inauthor:' + String(b.author).split(/[,&]/)[0].trim().split(' ').slice(-1)[0];
-    return fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=5&q=' + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+    return gbFetch('volumes?printType=books&maxResults=5&q=' + encodeURIComponent(q)).then(function (d) {
       var hit = (d.items || []).filter(function (v) { return v.volumeInfo && v.volumeInfo.imageLinks; })[0];
       if (!hit) return '';
       var l = hit.volumeInfo.imageLinks;
@@ -182,7 +182,30 @@
     ];
   }
 
-  /* ---------- the full library (Google Books, free, no key) ---------- */
+  /* ---------- the full library: Google Books, with Open Library as the backup ---------- */
+  var gbDownUntil = 0; // after Google says "limit reached", skip it for a while
+  function gbFetch(path) {
+    if (Date.now() < gbDownUntil) return Promise.reject(new Error('google limit'));
+    var url = 'https://www.googleapis.com/books/v1/' + path + (CFG.googleBooksKey ? (path.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(CFG.googleBooksKey) : '');
+    return fetch(url).then(function (r) {
+      if (r.status === 429 || r.status === 403) { gbDownUntil = Date.now() + 15 * 60 * 1000; throw new Error('google limit'); }
+      if (!r.ok) throw new Error('lookup failed'); return r.json();
+    });
+  }
+  function olBook(d) {
+    var key = String(d.key || '').replace('/works/', '');
+    return { id: 'gb:' + key, gid: key, src: 'ol', title: d.title || 'Untitled', author: (d.author_name || ['Unknown author']).slice(0, 2).join(', '),
+      year: d.first_publish_year ? String(d.first_publish_year) : '', pages: d.number_of_pages_median || null,
+      cats: (d.subject || []).slice(0, 8).join(', '), desc: '', img: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '' };
+  }
+  // Google-style query → Open Library query ("intitle:" → "title:", "inauthor:" → "author:").
+  function olSearch(query, limit) {
+    var q = String(query).replace(/intitle:/g, 'title:').replace(/inauthor:/g, 'author:');
+    return fetch('https://openlibrary.org/search.json?language=eng&limit=' + (limit || 20) + '&fields=key,title,author_name,first_publish_year,cover_i,subject,number_of_pages_median&q=' + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error('lookup failed'); return r.json(); })
+      .then(function (d) { return (d.docs || []).filter(function (x) { return x.key; }).map(olBook); });
+  }
+  function isOL(gid) { return /^OL\d+W$/.test(gid); }
   function gbBook(v) {
     var i = v.volumeInfo || {}, links = i.imageLinks || {};
     var img = (links.thumbnail || links.smallThumbnail || '').replace('http://', 'https://').replace('&edge=curl', '');
@@ -210,11 +233,12 @@
     return '<span class="cover ' + (size || '') + '" role="img" aria-label="Cover of ' + esc(b.title) + '">' + art + (b.img ? '<img src="' + esc(b.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>';
   }
   function gbSearch(query) {
-    var url = 'https://www.googleapis.com/books/v1/volumes?printType=books&langRestrict=en&maxResults=20&q=' + encodeURIComponent(query);
-    return fetch(url).then(function (r) { if (!r.ok) throw new Error('lookup failed'); return r.json(); }).then(function (d) {
+    return gbFetch('volumes?printType=books&langRestrict=en&maxResults=20&q=' + encodeURIComponent(query))
+      .then(function (d) { return (d.items || []).map(gbBook); }, function () { return olSearch(query); })
+      .then(function (list) {
       var seen = {}, local = {};
       BOOKS.forEach(function (b) { local[b.title.toLowerCase()] = 1; });
-      return (d.items || []).map(gbBook).filter(function (b) {
+      return list.filter(function (b) {
         var key = (b.title + '|' + b.author).toLowerCase();
         if (seen[key] || local[b.title.toLowerCase()]) return false;
         seen[key] = 1; return true;
@@ -291,12 +315,13 @@
       '<div class="section"><button class="btn btn-red btn-block" id="go">Find my next read</button></div>' +
       (pick ? '<div class="section"><a class="card result" href="#/book/' + pick.id + '" style="text-decoration:none;color:inherit">' + cover(pick, 'sm') +
         '<div class="info"><span class="eyebrow gold">This month’s club pick</span><span class="title">' + esc(pick.title) + '</span><span class="small muted">' + esc(meetupText()) + '</span>' + themeHTML() + '<span class="small muted">Pairing: ' + esc(pick.wine.name) + '</span></div></a></div>' : '') +
-      '<div class="section" id="blogt"></div>';
+      '<div id="fyd"></div><div class="section" id="blogt"></div>';
     function go(e) {
       if (e) e.preventDefault();
       location.hash = searchHref(document.getElementById('q').value.trim(), sel, spice);
     }
     blogTeaser(document.getElementById('blogt'));
+    forYou(document.getElementById('fyd'), true);
     document.getElementById('f').addEventListener('submit', go);
     document.getElementById('go').addEventListener('click', go);
     document.getElementById('chips').addEventListener('click', function (e) {
@@ -390,13 +415,27 @@
     loadCovers();
   };
 
+  // An Open Library book page: use what search already found, then fill in the description.
+  function olWork(gid) {
+    var known = extSeen['gb:' + gid] || (store('extMeta') || {})['gb:' + gid];
+    return fetch('https://openlibrary.org/works/' + gid + '.json').then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (w) {
+      var b = known ? Object.assign({}, known) : { id: 'gb:' + gid, gid: gid, src: 'ol', title: w.title || 'Untitled', author: '', year: '', pages: null,
+        cats: (w.subjects || []).slice(0, 8).join(', '), img: w.covers && w.covers[0] > 0 ? 'https://covers.openlibrary.org/b/id/' + w.covers[0] + '-M.jpg' : '' };
+      var d = w.description; b.desc = typeof d === 'string' ? d : (d && d.value) || b.desc || '';
+      if (b.author || !(w.authors && w.authors[0])) return b;
+      return fetch('https://openlibrary.org' + w.authors[0].author.key + '.json').then(function (r) { return r.json(); }).then(function (a) { b.author = a.name || 'Unknown author'; return b; }, function () { b.author = 'Unknown author'; return b; });
+    }, function (err) { if (known) return known; throw err; });
+  }
   // Book page for any book in the full library (not yet tagged by the club).
   V.ext = function (q, gid) {
     view.innerHTML = '<div class="row"><a class="icon-btn" href="javascript:history.back()" aria-label="Back">' + ICON.back + '</a></div><p class="muted">Loading…</p>';
     var el = view;
-    fetch('https://www.googleapis.com/books/v1/volumes/' + encodeURIComponent(gid)).then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); }).then(function (v) {
+    var load = isOL(gid) ? olWork(gid) : gbFetch('volumes/' + encodeURIComponent(gid)).then(gbBook, function (err) {
+      var known = extSeen['gb:' + gid] || (store('extMeta') || {})['gb:' + gid]; if (known) return known; throw err;
+    });
+    load.then(function (b) {
       if (!el.isConnected) return;
-      var b = gbBook(v); extSeen[b.id] = b;
+      extSeen[b.id] = b;
       var wine = suggestWine(b);
       var desc = plainText(b.desc);
       el.innerHTML =
@@ -412,7 +451,7 @@
         TROPES.map(function (t) { return '<button type="button" class="chip" aria-pressed="false" data-t="' + esc(t) + '">' + esc(t) + '<span class="n" style="opacity:.75"></span></button>'; }).join('') + '</div>' +
         '<p class="small muted" style="margin:0" id="vnote">' + (signedIn() ? 'Tap every trope that fits. Numbers show how many readers agree.' : 'Numbers show how many readers agree. <a href="#/account">Sign in</a> to add your votes.') + '</p></div>' +
         '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
-        '<p class="disclosure">Book details from Google Books. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
+        '<p class="disclosure">Book details from ' + (b.src === 'ol' ? 'Open Library' : 'Google Books') + '. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
       bindStatus(b.id, function () { V.ext(q, gid); });
       reviewSection(document.getElementById('rv'), b.id, b.title, b.author); discussSection(document.getElementById('disc'), b.id, b.title);
       var voteBox = document.getElementById('vote'), mine = [];
@@ -459,6 +498,95 @@
     var light = color === '#C41E3A' || color === '#6E4A16';
     return '<a class="spine" href="' + bookHref(b) + '" title="' + esc(b.title) + '" style="height:' + height + 'px;width:' + width + 'px;background:' + color + ';color:' + (light ? '#F6EAD3' : '#E0B04A') + '"><span>' + esc(b.title) + '</span></a>';
   }
+  /* ---------- picked for you (from the books you've read) ---------- */
+  var GENRE_WORDS = ['romantasy', 'fantasy', 'romance', 'contemporary', 'dark romance', 'thriller', 'historical', 'paranormal', 'sports', 'mystery', 'horror', 'sci-fi'];
+  function tasteProfile() {
+    var m = shelfMap(), meta = store('extMeta') || {}, t = { tropes: {}, genres: {}, authors: {}, spice: [], titles: {}, count: 0 };
+    Object.keys(m).forEach(function (k) {
+      if (m[k] !== 'read' && m[k] !== 'reading') return;
+      var b = bookFor(k, meta); if (!b) return;
+      t.count++; t.titles[String(b.title).toLowerCase()] = 1;
+      var au = String(b.author || '').split(',')[0].trim(); if (au && !/unknown/i.test(au)) t.authors[au] = (t.authors[au] || 0) + 1;
+      if (b.gid) {
+        tropesFromText([b.title, b.cats, plainText(b.desc).slice(0, 600)].join(' ')).forEach(function (x) { t.tropes[x] = (t.tropes[x] || 0) + 1; });
+        var c = String(b.cats || '').toLowerCase(); GENRE_WORDS.forEach(function (g) { if (c.indexOf(g) >= 0) t.genres[g] = (t.genres[g] || 0) + 1; });
+      } else {
+        (b.tropes || []).forEach(function (x) { t.tropes[x] = (t.tropes[x] || 0) + 2; });
+        if (b.genre) t.genres[b.genre.toLowerCase()] = (t.genres[b.genre.toLowerCase()] || 0) + 2;
+        if (b.spice != null) t.spice.push(b.spice);
+      }
+    });
+    function top(o, n) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, n); }
+    t.topTropes = top(t.tropes, 3); t.topGenres = top(t.genres, 2); t.topAuthors = top(t.authors, 2);
+    t.avgSpice = t.spice.length ? t.spice.reduce(function (a, b) { return a + b; }, 0) / t.spice.length : null;
+    return t;
+  }
+  function clubPicks(t) {
+    var m = shelfMap();
+    return BOOKS.filter(function (b) { return !m[b.id]; }).map(function (b) {
+      var shared = (b.tropes || []).filter(function (x) { return t.tropes[x]; });
+      var s = shared.reduce(function (a, x) { return a + t.tropes[x]; }, 0);
+      if (b.genre && t.genres[b.genre.toLowerCase()]) s += 2;
+      var au = b.author.split(',')[0].trim(); if (t.authors[au]) s += 4;
+      if (t.avgSpice != null && b.spice != null) s -= Math.abs(b.spice - t.avgSpice) * 0.6;
+      var why = t.authors[au] ? 'More from ' + au : shared.length ? shared.slice(0, 2).join(' · ') : '';
+      return { b: b, s: s, why: why };
+    }).filter(function (x) { return x.s > 0.9 && x.why; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 5);
+  }
+  var picksMem = {};
+  function libraryPicks(t) {
+    var sig = [t.topAuthors.join('|'), t.topTropes.join('|'), t.topGenres.join('|')].join('#');
+    if (picksMem[sig]) return picksMem[sig];
+    var saved = store('picks'); if (saved && saved.sig === sig && Date.now() - saved.at < 12 * 3600 * 1000) return (picksMem[sig] = Promise.resolve(saved.list));
+    var genre = t.topGenres[0] && t.topGenres[0] !== 'romance' ? t.topGenres[0] + ' romance' : 'romance';
+    var qs = [];
+    t.topAuthors.slice(0, 1).forEach(function (a) { qs.push({ q: 'inauthor:"' + a + '"', why: 'More from ' + a }); });
+    t.topTropes.slice(0, 2).forEach(function (x) { qs.push({ q: x.replace('×', '') + ' ' + genre, why: x }); });
+    if (!qs.length) qs.push({ q: genre, why: 'Because you read ' + genre });
+    var out = [], seen = {};
+    picksMem[sig] = qs.reduce(function (p, item) {
+      return p.then(function () {
+        return gbSearch(item.q).then(function (list) {
+          list.slice(0, 6).forEach(function (b) {
+            var k = normKey(b.title, b.author);
+            if (seen[k] || t.titles[String(b.title).toLowerCase()] || statusOf(b.id)) return;
+            seen[k] = 1; out.push({ b: b, why: item.why });
+          });
+        }, function () {});
+      });
+    }, Promise.resolve()).then(function () {
+      var list = out.slice(0, 10); if (list.length) store('picks', { sig: sig, at: Date.now(), list: list }); return list;
+    });
+    return picksMem[sig];
+  }
+  function pickCard(x) {
+    var b = x.b, href = b.gid ? '#/ext/' + esc(b.gid) : '#/book/' + esc(b.id);
+    if (b.gid) extSeen[b.id] = b;
+    return '<div class="card result"><a href="' + href + '" tabindex="-1" aria-hidden="true">' + (b.gid ? extCover(b) : cover(b)) + '</a><div class="info">' +
+      '<a class="title" href="' + href + '">' + esc(b.title) + '</a><span class="small muted">' + esc(b.author) + '</span>' +
+      (x.why ? '<span class="small" style="color:var(--gold)">' + esc(x.why) + '</span>' : '') +
+      '<div class="actions">' + shelfButtons(b.id) + '</div></div></div>';
+  }
+  // Fills `el` with picks. `compact` shows fewer (for Discover).
+  function forYou(el, compact) {
+    if (!el) return;
+    var t = tasteProfile();
+    if (!t.count) { el.innerHTML = compact ? '' : '<div class="section"><span class="eyebrow">Picked for you</span><p class="small muted" style="margin:6px 0 0">Mark a few books as <b>Read</b> and we’ll suggest more you’ll love.</p></div>'; return; }
+    var club = clubPicks(t).slice(0, compact ? 2 : 5);
+    var like = t.topTropes.length ? t.topTropes.join(', ') : t.topGenres.length ? t.topGenres.join(', ') : t.topAuthors.join(', ');
+    el.innerHTML = '<div class="section"><div class="row between"><span class="eyebrow">Picked for you</span>' + (compact ? '<a class="small" href="#/shelf">See all</a>' : '') + '</div>' +
+      (like ? '<p class="small muted" style="margin:4px 0 10px">From the ' + t.count + ' book' + (t.count === 1 ? '' : 's') + ' you’ve read — you like ' + esc(like) + '.</p>' : '') +
+      '<div class="list" id="fyl">' + club.map(pickCard).join('') + '</div><div id="fym"><p class="small muted">Finding more in the full library…</p></div></div>';
+    loadCovers();
+    el.onclick = onSave;
+    libraryPicks(t).then(function (list) {
+      var more = el.querySelector('#fym'); if (!more || !more.isConnected) return;
+      list = list.filter(function (x) { return !statusOf(x.b.id); }).slice(0, compact ? 3 : 8);
+      more.innerHTML = list.length ? '<div class="list" style="margin-top:10px">' + list.map(pickCard).join('') + '</div>' :
+        (club.length ? '' : '<p class="small muted">No suggestions right now — try again later, or mark a few more books as Read.</p>');
+    });
+  }
+
   V.shelf = function () {
     var meta = store('extMeta') || {}, m = shelfMap(), fin = store('finished') || {};
     function list(status) {
@@ -495,7 +623,9 @@
       (reading.length ? '<div class="section"><span class="eyebrow">Reading now</span><div class="list">' + reading.map(card).join('') + '</div></div>' : '') +
       '<div class="section"><div class="row between"><span class="eyebrow">Want to read</span><span class="small muted">' + want.length + ' book' + (want.length === 1 ? '' : 's') + '</span></div>' +
       bookcase(want, 'Books you want to read', 'Books you mark as <b>Want to read</b> wait here.') + '</div>' +
+      '<div id="foryou"></div>' +
       (signedIn() ? '<p class="small muted" style="margin-top:20px">Synced to your account — it follows you to every device.</p>' : '<p class="note" style="margin-top:20px">Saved on this device. <a href="#/account">Sign in</a> to keep your bookcase on every device.</p>');
+    forYou(document.getElementById('foryou'));
     loadCovers();
   };
 
@@ -545,8 +675,8 @@
   }
   function normKey(t, a) { return (cleanTitle(t) + '|' + String(a || '').split(',')[0]).toLowerCase().replace(/[^a-z0-9|]/g, ''); }
   function gbFirst(q) {
-    return fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=1&q=' + encodeURIComponent(q))
-      .then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) { return d.items && d.items[0] ? gbBook(d.items[0]) : null; });
+    return gbFetch('volumes?printType=books&maxResults=1&q=' + encodeURIComponent(q))
+      .then(function (d) { return d.items && d.items[0] ? gbBook(d.items[0]) : null; }, function () { return olSearch(q, 1).then(function (l) { return l[0] || null; }); });
   }
   // Club books first, then the full library (ISBN, then title + author, then a loose search).
   function matchBook(x) {

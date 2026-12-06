@@ -5,6 +5,7 @@ window.RBTW_CONFIG = {
   appByline: 'brought to you by Read Between the Wines Book Club',
 
   // Affiliate IDs. Leave blank until you're approved; links still work without them.
+  googleBooksKey: '',   // optional free Google Books API key (see README). Without one, Google's shared limit runs out and the app falls back to Open Library.
   amazonTag: '',        // e.g. 'readbetweenthe-20' from Amazon Associates
   bookshopId: '',       // Bookshop.org affiliate ID (number), e.g. '12345'
 
