@@ -344,14 +344,14 @@
       '<div class="book-head">' + cover(b, 'lg') + '<div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:28px;line-height:1.05">' + esc(b.title) + '</h1><span class="small muted">' + '<a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + ' · ' + esc(b.series) + '</span>' + spiceDots(b.spice) + '</div></div>' +
       '<div class="chips" style="margin-top:16px">' + b.tropes.map(function (t) { return '<a class="tag" style="text-decoration:none;color:var(--cream)" href="' + searchHref('', [t], 0) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
       '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
-      '<div id="rv"></div>' +
+      '<div id="rv"></div><div id="disc"></div>' +
       '<details class="cw" style="margin-top:14px"><summary>Content warnings <span style="color:var(--gold)">Show</span></summary><p>' + esc(b.warnings) + '</p></details>' +
       '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Pour while you read</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(b.wine.name) + ' · ' + esc(b.wine.style) + '</div><div class="small muted">' + esc(b.wine.why) + '</div></div></div>' +
       '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
       '<a class="card card-red row between" style="margin-top:14px;text-decoration:none;color:var(--cream)" href="#/community">Discuss this book <span style="color:var(--gold)">→</span></a>' +
       '<p class="disclosure">As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
     bindStatus(b.id, function () { V.book(q, id); });
-    reviewSection(document.getElementById('rv'), b.id, b.title, b.author);
+    reviewSection(document.getElementById('rv'), b.id, b.title, b.author); discussSection(document.getElementById('disc'), b.id, b.title);
     loadCovers();
   };
 
@@ -370,7 +370,7 @@
         '<span class="small muted"><a href="' + searchHref(b.author) + '" style="color:var(--muted)">' + esc(b.author) + '</a>' + (b.year ? ' · ' + esc(b.year) : '') + (b.pages ? ' · ' + b.pages + ' pages' : '') + '</span>' +
         '<span class="small" style="color:var(--gold)">Spice: not rated yet</span></div></div>' +
         '<div style="margin-top:16px">' + statusRow(b.id) + '</div>' +
-        '<div id="rv"></div>' +
+        '<div id="rv"></div><div id="disc"></div>' +
         (desc ? '<details class="cw" style="margin-top:14px"><summary>About this book <span style="color:var(--gold)">Read</span></summary><p style="white-space:pre-line">' + esc(desc.length > 1200 ? desc.slice(0, 1200) + '…' : desc) + '</p></details>' : '') +
         '<div class="card card-gold pairing" style="margin-top:12px">' + GLASS + '<div><div class="eyebrow gold" style="font-size:10px">Suggested pairing</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(wine.name) + ' · ' + esc(wine.style) + '</div><div class="small muted">' + esc(wine.why) + '</div></div></div>' +
         '<div class="section"><span class="eyebrow">Help tag this book \u00b7 which tropes fit?</span><div class="chips" id="vote">' +
@@ -379,7 +379,7 @@
         '<div class="section"><span class="eyebrow">Where to buy</span>' + buyLinks(b).map(function (l) { return '<a class="buy' + (l.primary ? ' primary' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener sponsored">' + esc(l.label) + '<span>' + esc(l.note) + ' →</span></a>'; }).join('') + '</div>' +
         '<p class="disclosure">Book details from Google Books. As an affiliate we may earn a commission when you buy through these links, at no extra cost to you.</p>';
       bindStatus(b.id, function () { V.ext(q, gid); });
-      reviewSection(document.getElementById('rv'), b.id, b.title, b.author);
+      reviewSection(document.getElementById('rv'), b.id, b.title, b.author); discussSection(document.getElementById('disc'), b.id, b.title);
       var voteBox = document.getElementById('vote'), mine = [];
       function paintVotes(tally) {
         Array.prototype.forEach.call(voteBox.querySelectorAll('[data-t]'), function (c) {
@@ -687,6 +687,7 @@
       return sb.rpc('my_status').then(function (s) {
         var row = s.data && s.data[0];
         me.member = !!(row && row.is_member); me.admin = !!(row && row.is_admin); me.local = !!(row && row.is_local); me.writer = !!(row && row.is_writer); me.name = (row && row.display_name) || '';
+        return sb.from('profiles').select('rules_accepted_at').eq('id', u.id).then(function (p) { me.rulesOk = !!(p.data && p.data[0] && p.data[0].rules_accepted_at); });
       });
     }).catch(function () {});
   }
@@ -868,10 +869,11 @@
         '<div class="row" style="margin-top:6px">' + (me.member ? '<button class="btn btn-gold" style="flex:1" id="rsvp">RSVP</button>' : '') + '<a class="btn btn-ghost" style="flex:1" href="#/spin">Spin for next pick</a></div></div>' : '') +
       (!sb ? '<p class="note" style="margin-top:16px">The community needs an internet connection.</p>' :
         !canRead ? '<div class="section">' + (signedIn() ? '<div class="card" style="display:flex;flex-direction:column;gap:10px"><b>Members only</b><span class="small muted">This space is for Read Between the Wines book club members. Have the invite code?</span><a class="btn btn-gold" href="#/account">Enter invite code</a><a class="small" href="#/community?tab=lounge">Or join the open lounge →</a></div>' : needSignIn('The club room is for Read Between the Wines members. Sign in to enter.')) + '</div>' :
-        (canPost ? '<form class="section" id="pf"><label class="sr-only" for="pt">Write a post</label><textarea class="field" id="pt" maxlength="1000" placeholder="' + (tab === 'club' ? 'Talk to the club…' : 'Say hi to fellow readers…') + '"></textarea>' +
-          '<div class="row between"><label class="small muted row" style="gap:6px"><input type="checkbox" id="sp"> Contains spoilers</label><button class="btn btn-red">Post</button></div></form>' :
-          '<div class="section">' + needSignIn('Sign in to post in the lounge.') + '</div>') +
-        '<div class="section"><div class="row between"><span class="eyebrow">' + (tab === 'club' ? 'Club threads' : 'Lounge') + '</span><button class="btn btn-ghost" style="min-height:34px;font-size:12px" id="rf">Refresh</button></div><div id="feed"><p class="small muted">Loading…</p></div></div>');
+        '<div class="card rules-strip" style="margin-top:14px"><span class="small">Every forum and thread follows the <b>community rules</b>.</span><a class="small" href="#/rules">Read the rules</a></div>' +
+        '<div class="section"><div class="row between"><span class="eyebrow">' + (tab === 'club' ? 'Club forums' : 'Lounge forums') + '</span>' + (me.admin ? '<a class="small" href="#/forumedit?room=' + tab + '">+ New forum</a>' : '') + '</div>' +
+        '<div id="modreq"></div><div id="forums" style="margin-top:8px"><p class="small muted">Loading…</p></div>' +
+        (signedIn() ? '<a class="btn btn-ghost" style="width:100%;margin-top:12px" href="#/askforum?room=' + tab + '">Ask for a new forum</a>' : '<div style="margin-top:12px">' + needSignIn('Sign in to start threads and reply.') + '</div>') +
+        '<div id="myreq" class="section"></div></div>');
     view.querySelector('.seg').addEventListener('click', function (e) {
       var b = e.target.closest('[data-tab]'); if (b) location.hash = '#/community?tab=' + b.getAttribute('data-tab');
     });
@@ -892,62 +894,328 @@
       });
     }
     if (!canRead) return;
+    forumList(document.getElementById('forums'), tab);
+    myRequests(document.getElementById('myreq'));
+    if (me.admin) sb.from('forum_requests').select('id').eq('status', 'pending').then(function (r) {
+      var el = document.getElementById('modreq'); if (!el || r.error || !r.data.length) return;
+      el.innerHTML = '<a class="note" style="display:block;margin-top:8px;text-decoration:none" href="#/admin">' + r.data.length + ' forum request' + (r.data.length === 1 ? '' : 's') + ' waiting for a moderator →</a>';
+    });
+  };
+
+  /* ---------- forums & threads ---------- */
+  var REPORT_REASONS = ['Unkind or harassing', 'Spoiler not marked', 'Shares private info', 'Spam or selling', 'Piracy link', 'Explicit image', 'Off topic', 'Other'];
+  function rulesFirst(next) {
+    if (signedIn() && !me.rulesOk) { location.hash = '#/rules?next=' + encodeURIComponent(next); return true; }
+    return false;
+  }
+  function roomName(room) { return room === 'club' ? 'Club members' : 'Open lounge'; }
+  function threadBadges(t) {
+    return (t.pinned ? '<span class="badge" style="color:var(--gold)">PINNED</span>' : '') + (t.locked ? '<span class="badge">LOCKED</span>' : '') +
+      (t.spoiler ? '<span class="badge">SPOILERS</span>' : '') + (t.hidden ? '<span class="badge">HIDDEN · UNDER REVIEW</span>' : '');
+  }
+  function bookKeyHref(key) { return !key ? null : key.indexOf('gb:') === 0 ? '#/ext/' + esc(key.slice(3)) : '#/book/' + esc(key); }
+  function bodyHTML(text, spoiler) {
+    var inner = '<span style="font-size:14px;line-height:1.55;white-space:pre-line">' + esc(text) + '</span>';
+    return spoiler ? '<details><summary class="small" style="cursor:pointer;color:var(--gold)">Spoiler — tap to reveal</summary>' + inner + '</details>' : inner;
+  }
+  function reportPicker(btn, field, id, done) {
+    var box = document.createElement('span'); box.className = 'row'; box.style.cssText = 'gap:6px;flex-wrap:wrap';
+    box.innerHTML = '<label class="sr-only" for="rr' + id + '">Reason</label><select class="field" id="rr' + id + '" style="min-height:36px;font-size:13px;width:auto">' +
+      REPORT_REASONS.map(function (r) { return '<option>' + r + '</option>'; }).join('') + '</select><button class="btn btn-red" style="min-height:36px;font-size:12px">Send report</button>';
+    btn.replaceWith(box);
+    box.querySelector('button').addEventListener('click', function () {
+      var row = { reason: box.querySelector('select').value }; row[field] = id;
+      sb.from('reports').insert(row).then(function (r) {
+        toast(r.error && !/duplicate/i.test(r.error.message) ? errText(r.error) : 'Reported — thanks. A moderator will review it.');
+        box.remove(); if (done) done();
+      });
+    });
+  }
+  function forumList(el, room) {
+    sb.from('forums').select('id, room, name, description, sort, archived').eq('room', room).order('sort').then(function (r) {
+      if (!el.isConnected) return;
+      if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
+      var list = r.data.slice().sort(function (a, b) { return (a.sort - b.sort) || a.name.localeCompare(b.name); });
+      if (!list.length) { el.innerHTML = '<p class="small muted">No forums here yet.</p>'; return; }
+      el.innerHTML = '<div class="list">' + list.map(function (f) {
+        return '<a class="card forum-card" href="#/forum/' + f.id + '"><span class="forum-name">' + esc(f.name) + (f.archived ? ' <span class="badge">CLOSED</span>' : '') + '</span>' +
+          (f.description ? '<span class="small muted">' + esc(f.description) + '</span>' : '') + '</a>';
+      }).join('') + '</div>';
+    });
+  }
+  function myRequests(el) {
+    if (!signedIn()) return;
+    sb.from('forum_requests').select('id, room, name, status, mod_note, forum_id, requester_id, created_at').eq('requester_id', me.user.id).order('created_at', { ascending: false }).then(function (r) {
+      if (!el.isConnected || r.error || !r.data.length) return;
+      el.innerHTML = '<span class="eyebrow">Your forum requests</span><ul class="shortlist">' + r.data.slice(0, 6).map(function (q) {
+        var st = q.status === 'pending' ? '<span class="small muted">Waiting for a moderator</span>' : q.status === 'approved' ? '<a class="small" href="#/forum/' + q.forum_id + '">Approved — open it</a>' : '<span class="small" style="color:#E88">Declined</span>';
+        return '<li style="flex-wrap:wrap;gap:4px"><span>' + esc(q.name) + ' <span class="small muted">· ' + roomName(q.room) + '</span></span>' + st +
+          (q.mod_note ? '<span class="small muted" style="flex-basis:100%">Moderator: ' + esc(q.mod_note) + '</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+    });
+  }
+
+  V.forum = function (q, id) {
+    view.innerHTML = '<p class="small muted">Loading…</p>';
+    if (!sb) { view.innerHTML = '<p class="note">The community needs an internet connection.</p>'; return; }
+    sb.from('forums').select('id, room, name, description, archived').eq('id', +id).then(function (r) {
+      var f = r.data && r.data[0];
+      if (!f) { view.innerHTML = '<div class="empty"><h2>Forum not available</h2><p class="small muted">' + (signedIn() ? 'It may be members-only or closed.' : 'Sign in — it may be members-only.') + '</p><a href="#/community">Back to Community</a></div>'; return; }
+      var canStart = signedIn() && !f.archived;
+      view.innerHTML =
+        '<a class="small" href="#/community?tab=' + f.room + '">‹ ' + roomName(f.room) + '</a>' +
+        '<div class="row between" style="margin-top:6px;align-items:flex-start"><h1 class="h-page">' + esc(f.name) + '</h1>' + (me.admin ? '<a class="btn btn-ghost" style="min-height:36px;font-size:12px" href="#/forumedit?id=' + f.id + '">Edit forum</a>' : '') + '</div>' +
+        (f.description ? '<p class="small muted" style="margin:4px 0 0">' + esc(f.description) + '</p>' : '') +
+        (f.archived ? '<p class="note" style="margin-top:10px">This forum is closed. Threads stay readable, but no new posts.</p>' : '') +
+        (canStart ? '<a class="btn btn-gold" style="width:100%;margin-top:14px" href="#/newthread?forum=' + f.id + '">Start a thread</a>' :
+          (!signedIn() ? '<div style="margin-top:14px">' + needSignIn('Sign in to start threads and reply.') + '</div>' : '')) +
+        '<p class="small muted" style="margin:10px 0 0">Every thread follows the <a href="#/rules">community rules</a>.</p>' +
+        '<div class="section"><div id="tl"><p class="small muted">Loading threads…</p></div></div>';
+      sb.rpc('forum_threads', { p_forum: f.id }).then(function (t) {
+        var el = document.getElementById('tl'); if (!el) return;
+        if (t.error) { el.innerHTML = '<p class="small muted">' + esc(errText(t.error)) + '</p>'; return; }
+        if (!t.data.length) { el.innerHTML = '<p class="small muted" style="padding:12px 0">No threads yet. ' + (canStart ? 'Start the first one!' : '') + '</p>'; return; }
+        el.innerHTML = '<div class="list">' + t.data.map(function (x) {
+          return '<a class="card thread-row" href="#/thread/' + x.id + '"><span class="thread-title">' + esc(x.title) + '</span>' +
+            '<span class="small muted">' + esc(x.author_name || 'Reader') + ' · ' + x.reply_count + ' repl' + (x.reply_count === 1 ? 'y' : 'ies') + ' · ' + timeAgo(x.last_activity_at) + '</span>' +
+            (x.book_title ? '<span class="small" style="color:var(--gold)">📖 ' + esc(x.book_title) + '</span>' : '') +
+            (threadBadges(x) ? '<span>' + threadBadges(x) + '</span>' : '') + '</a>';
+        }).join('') + '</div>';
+      });
+    });
+  };
+
+  V.newthread = function (q) {
+    var next = '#/newthread?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+    if (!signedIn()) { view.innerHTML = '<h1 class="h-page">Start a thread</h1><div style="margin-top:14px">' + needSignIn('Sign in to start a thread.') + '</div>'; return; }
+    if (rulesFirst(next)) return;
+    view.innerHTML = '<p class="small muted">Loading…</p>';
+    sb.from('forums').select('id, room, name, archived, sort').order('sort').then(function (r) {
+      var forums = (r.data || []).filter(function (f) { return !f.archived; }).sort(function (a, b) { return a.room === b.room ? a.sort - b.sort : (a.room === 'club' ? -1 : 1); });
+      if (!forums.length) { view.innerHTML = '<p class="note">No forums are open to you right now.</p>'; return; }
+      var pre = +q.forum || null, bookKey = q.book || '', bookTitle = q.bt || '';
+      if (!pre && bookKey) { var cur = forums.filter(function (f) { return f.room === 'club' && /current/i.test(f.name); })[0]; pre = cur ? cur.id : null; }
+      var back = pre ? '#/forum/' + pre : '#/community';
+      view.innerHTML =
+        '<a class="small" href="' + back + '">‹ Back</a><h1 class="h-page" style="margin-top:6px">Start a thread</h1>' +
+        '<form id="ntf" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
+        '<label class="small muted" for="nf">Forum</label><select class="field" id="nf">' + ['club', 'lounge'].map(function (room) {
+          var fs = forums.filter(function (f) { return f.room === room; }); if (!fs.length) return '';
+          return '<optgroup label="' + roomName(room) + '">' + fs.map(function (f) { return '<option value="' + f.id + '"' + (f.id === pre ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</optgroup>';
+        }).join('') + '</select>' +
+        '<label class="small muted" for="ntt">Title</label><input class="field" id="ntt" maxlength="120" required placeholder="e.g. That ending though…">' +
+        '<span class="small muted" style="margin-top:-4px">Keep spoilers out of the title.</span>' +
+        '<label class="small muted" for="ntb">Your post</label><textarea class="field" id="ntb" maxlength="4000" rows="6" required></textarea>' +
+        '<label class="small muted" for="nbk">Book (optional)</label><input class="field" id="nbk" maxlength="200" list="nbl" value="' + esc(bookTitle) + '" placeholder="Link a book to this thread">' +
+        '<datalist id="nbl">' + BOOKS.map(function (b) { return '<option value="' + esc(b.title) + '">'; }).join('') + '</datalist>' +
+        '<label class="small row" style="gap:8px"><input type="checkbox" id="nts"> Contains spoilers</label>' +
+        '<p class="small muted" style="margin:2px 0">By posting you agree to follow the <a href="#/rules">community rules</a>.</p>' +
+        '<button class="btn btn-gold">Post thread</button></form>';
+      view.querySelector('#ntf').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = this.querySelector('.btn-gold'), bt = view.querySelector('#nbk').value.trim(), key = null;
+        if (bt) { var club = byTitle(bt); if (club) { key = club.id; bt = club.title; } else if (bookTitle && bt === bookTitle) key = bookKey || null; }
+        btn.disabled = true;
+        sb.rpc('create_thread', { p_forum: +view.querySelector('#nf').value, p_title: view.querySelector('#ntt').value, p_body: view.querySelector('#ntb').value,
+          p_spoiler: view.querySelector('#nts').checked, p_book_key: key, p_book_title: bt || null }).then(function (r) {
+          btn.disabled = false;
+          if (r.error) { toast(errText(r.error)); return; }
+          location.hash = '#/thread/' + r.data;
+        });
+      });
+    });
+  };
+
+  V.thread = function (q, id) {
+    view.innerHTML = '<p class="small muted">Loading…</p>';
+    if (!sb) { view.innerHTML = '<p class="note">The community needs an internet connection.</p>'; return; }
+    var tid = +id;
     function load() {
-      var feed = document.getElementById('feed'); if (!feed) return;
-      var blocksP = signedIn() ? sb.from('blocks').select('blocked_id') : Promise.resolve({ data: [] });
-      Promise.all([sb.from('posts').select('id, room, body, spoiler, hidden, created_at, author_id, profiles(display_name)').eq('room', tab).order('created_at', { ascending: false }).limit(60), blocksP]).then(function (res) {
-        if (!feed.isConnected) return;
-        var r = res[0]; if (r.error) { feed.innerHTML = '<p class="small muted">Couldn’t load posts. ' + esc(errText(r.error)) + '</p>'; return; }
-        var blocked = (res[1].data || []).map(function (x) { return x.blocked_id; });
-        var posts = r.data.filter(function (p) { return blocked.indexOf(p.author_id) < 0; });
-        if (!posts.length) { feed.innerHTML = '<p class="small muted" style="padding:12px 0">No posts yet. Start the conversation!</p>'; return; }
-        feed.innerHTML = posts.map(function (p) {
-          var mine = me.user && p.author_id === me.user.id;
-          var who = (p.profiles && p.profiles.display_name) || 'Reader';
-          var body = p.spoiler ? '<details><summary class="small" style="cursor:pointer;color:var(--gold)">Spoiler — tap to reveal</summary><span style="font-size:14px;line-height:1.5;white-space:pre-line">' + esc(p.body) + '</span></details>' : '<span style="font-size:14px;line-height:1.5;white-space:pre-line">' + esc(p.body) + '</span>';
-          return '<div class="thread"><b>' + esc(who) + (p.spoiler ? '<span class="badge">SPOILERS</span>' : '') + (p.hidden ? '<span class="badge">HIDDEN · UNDER REVIEW</span>' : '') + ' <span class="small muted" style="font-weight:400">· ' + timeAgo(p.created_at) + '</span></b>' + body +
-            '<div class="post-actions">' + (mine || me.admin ? '<button data-del="' + p.id + '">Delete</button>' : '') +
-            (signedIn() && !mine ? '<button data-report="' + p.id + '">Report</button><button data-block="' + esc(p.author_id) + '" data-name="' + esc(who) + '">Block user</button>' : '') + '</div></div>';
-        }).join('');
+      Promise.all([sb.rpc('thread_detail', { p_thread: tid }), sb.rpc('thread_reply_list', { p_thread: tid })]).then(function (res) {
+        var t = res[0].data && res[0].data[0];
+        if (!t) { view.innerHTML = '<div class="empty"><h2>Thread not available</h2><p class="small muted">It may have been removed, or it’s in a members-only forum.</p><a href="#/community">Back to Community</a></div>'; return; }
+        var replies = res[1].data || [], mineT = me.user && t.author_id === me.user.id;
+        var canReply = signedIn() && !t.hidden && (!t.locked || me.admin);
+        var bh = bookKeyHref(t.book_key);
+        view.innerHTML =
+          '<a class="small" href="#/forum/' + t.forum_id + '">‹ ' + esc(t.forum_name) + '</a>' +
+          '<h1 class="h-page" style="margin-top:6px;font-size:26px">' + esc(t.title) + '</h1>' +
+          (threadBadges(t) ? '<div style="margin-top:4px">' + threadBadges(t) + '</div>' : '') +
+          '<div class="thread" style="margin-top:12px"><b>' + esc(t.author_name || 'Reader') + ' <span class="small muted" style="font-weight:400">· ' + timeAgo(t.created_at) + '</span></b>' +
+          (t.book_title ? (bh ? '<a class="small" href="' + bh + '">📖 ' + esc(t.book_title) + '</a>' : '<span class="small" style="color:var(--gold)">📖 ' + esc(t.book_title) + '</span>') : '') +
+          bodyHTML(t.body, t.spoiler) +
+          '<div class="post-actions">' + (mineT || me.admin ? '<button data-tdel="' + t.id + '">Delete thread</button>' : '') +
+          (signedIn() && !mineT ? '<button data-trep="' + t.id + '">Report</button><button data-block="' + esc(t.author_id) + '" data-name="' + esc(t.author_name || 'Reader') + '">Block user</button>' : '') + '</div></div>' +
+          (me.admin ? '<div class="card mod-bar"><span class="eyebrow" style="font-size:10px">Moderator</span><div class="row" style="gap:6px;flex-wrap:wrap">' +
+            '<button class="btn btn-ghost rb" data-flag="pinned" data-to="' + !t.pinned + '">' + (t.pinned ? 'Unpin' : 'Pin') + '</button>' +
+            '<button class="btn btn-ghost rb" data-flag="locked" data-to="' + !t.locked + '">' + (t.locked ? 'Unlock' : 'Lock') + '</button>' +
+            '<button class="btn btn-ghost rb" data-flag="hidden" data-to="' + !t.hidden + '">' + (t.hidden ? 'Unhide' : 'Hide') + '</button>' +
+            '<button class="btn btn-ghost rb" id="mvb">Move…</button></div><div id="mvbox"></div></div>' : '') +
+          '<div class="section"><span class="eyebrow">' + replies.length + ' repl' + (replies.length === 1 ? 'y' : 'ies') + '</span><div id="rl">' + replies.map(function (x) {
+            var mine = me.user && x.author_id === me.user.id;
+            return '<div class="thread"><b>' + esc(x.author_name || 'Reader') + (x.spoiler ? '<span class="badge">SPOILERS</span>' : '') + (x.hidden ? '<span class="badge">HIDDEN · UNDER REVIEW</span>' : '') +
+              ' <span class="small muted" style="font-weight:400">· ' + timeAgo(x.created_at) + '</span></b>' + bodyHTML(x.body, x.spoiler) +
+              '<div class="post-actions">' + (mine || me.admin ? '<button data-rdel="' + x.id + '">Delete</button>' : '') +
+              (me.admin ? '<button data-rhide="' + x.id + '" data-to="' + !x.hidden + '">' + (x.hidden ? 'Unhide' : 'Hide') + '</button>' : '') +
+              (signedIn() && !mine ? '<button data-rrep="' + x.id + '">Report</button><button data-block="' + esc(x.author_id) + '" data-name="' + esc(x.author_name || 'Reader') + '">Block user</button>' : '') + '</div></div>';
+          }).join('') + '</div></div>' +
+          (!signedIn() ? '<div class="section">' + needSignIn('Sign in to reply.') + '</div>' :
+            t.hidden && !me.admin ? '<p class="note">This thread is under review by a moderator.</p>' :
+            t.locked && !me.admin ? '<p class="note">🔒 This thread is locked. No new replies.</p>' :
+            !me.rulesOk ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"><span class="small">Read and agree to the community rules to join the conversation.</span><a class="btn btn-gold" href="#/rules?next=' + encodeURIComponent('#/thread/' + tid) + '">Read the rules</a></div>' :
+            '<form class="section" id="rpf"><label class="sr-only" for="rpt">Write a reply</label><textarea class="field" id="rpt" maxlength="2000" placeholder="Write a reply…"></textarea>' +
+              '<div class="row between"><label class="small muted row" style="gap:6px"><input type="checkbox" id="rps"> Contains spoilers</label><button class="btn btn-red">Reply</button></div></form>');
+        var rpf = document.getElementById('rpf');
+        if (rpf && canReply) rpf.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var txt = document.getElementById('rpt').value.trim(); if (!txt) return;
+          var btn = rpf.querySelector('.btn-red'); btn.disabled = true;
+          sb.rpc('reply_thread', { p_thread: tid, p_body: txt, p_spoiler: document.getElementById('rps').checked }).then(function (r) {
+            btn.disabled = false; if (r.error) { toast(errText(r.error)); return; } load();
+          });
+        });
+        var mvb = document.getElementById('mvb');
+        if (mvb) mvb.addEventListener('click', function () {
+          sb.from('forums').select('id, room, name, archived').then(function (fr) {
+            var box = document.getElementById('mvbox'); if (!box) return;
+            box.innerHTML = '<div class="row" style="gap:6px;margin-top:8px"><label class="sr-only" for="mvs">Move to</label><select class="field" id="mvs">' +
+              (fr.data || []).filter(function (f) { return !f.archived; }).map(function (f) { return '<option value="' + f.id + '"' + (f.id === t.forum_id ? ' selected' : '') + '>' + roomName(f.room) + ' · ' + esc(f.name) + '</option>'; }).join('') +
+              '</select><button class="btn btn-gold" id="mvgo">Move</button></div>';
+            box.querySelector('#mvgo').addEventListener('click', function () {
+              sb.rpc('admin_thread_flags', { p_thread: tid, p_forum: +box.querySelector('#mvs').value }).then(function (r) { toast(r.error ? errText(r.error) : 'Thread moved'); load(); });
+            });
+          });
+        });
       });
     }
     load();
-    document.getElementById('rf').addEventListener('click', load);
-    var pf = document.getElementById('pf');
-    if (pf) pf.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var t = document.getElementById('pt').value.trim(); if (!t) return;
-      var btn = pf.querySelector('.btn-red'); btn.disabled = true;
-      sb.from('posts').insert({ room: tab, body: t, spoiler: document.getElementById('sp').checked }).then(function (r) {
-        btn.disabled = false;
-        if (r.error) { toast(errText(r.error)); return; }
-        document.getElementById('pt').value = ''; document.getElementById('sp').checked = false; load();
-      });
-    });
     view.onclick = function (e) {
-      var rep = e.target.closest('[data-report]'), blk = e.target.closest('[data-block]'), del = e.target.closest('[data-del]');
-      if (rep) sb.from('reports').insert({ post_id: +rep.getAttribute('data-report') }).then(function (r) {
-        toast(r.error && !/duplicate/i.test(r.error.message) ? errText(r.error) : 'Reported — thanks. A moderator will review it.'); rep.remove();
-      });
+      var g = function (a) { return e.target.closest('[' + a + ']'); };
+      var tdel = g('data-tdel'), trep = g('data-trep'), rrep = g('data-rrep'), rdel = g('data-rdel'), rhide = g('data-rhide'), blk = g('data-block'), flag = g('data-flag');
+      if (trep) reportPicker(trep, 'thread_id', tid);
+      if (rrep) reportPicker(rrep, 'reply_id', +rrep.getAttribute('data-rrep'));
+      if (tdel) {
+        if (!confirmInline(tdel, 'Tap again to delete the thread')) return;
+        sb.from('threads').delete().eq('id', tid).then(function (r) { if (r.error) toast(errText(r.error)); else { toast('Thread deleted'); history.back(); } });
+      }
+      if (rdel) { if (!confirmInline(rdel, 'Tap again to delete')) return; sb.from('thread_replies').delete().eq('id', +rdel.getAttribute('data-rdel')).then(function (r) { if (r.error) toast(errText(r.error)); else { toast('Deleted'); load(); } }); }
+      if (rhide) sb.rpc('admin_hide_reply', { p_reply: +rhide.getAttribute('data-rhide'), p_hidden: rhide.getAttribute('data-to') === 'true' }).then(function (r) { toast(r.error ? errText(r.error) : 'Updated'); load(); });
+      if (flag) {
+        var args = { p_thread: tid }; args['p_' + flag.getAttribute('data-flag')] = flag.getAttribute('data-to') === 'true';
+        sb.rpc('admin_thread_flags', args).then(function (r) { toast(r.error ? errText(r.error) : 'Updated'); load(); });
+      }
       if (blk) {
         if (!confirmInline(blk, 'Tap again to block')) return;
         sb.from('blocks').insert({ blocked_id: blk.getAttribute('data-block') }).then(function (r) {
           toast(r.error && !/duplicate/i.test(r.error.message) ? errText(r.error) : 'You won’t see posts from ' + blk.getAttribute('data-name')); load();
         });
       }
-      if (del) {
-        if (!confirmInline(del, 'Tap again to delete')) return;
-        sb.from('posts').delete().eq('id', +del.getAttribute('data-del')).then(function (r) { if (r.error) toast(errText(r.error)); else { toast('Deleted'); load(); } });
-      }
     };
   };
+
+  V.rules = function (q) {
+    var next = q.next && q.next.indexOf('#/') === 0 ? q.next : '';
+    view.innerHTML = '<a class="small" href="' + (next || '#/community') + '">‹ Back</a><h1 class="h-page" style="margin-top:6px">Community rules</h1>' +
+      '<p class="small muted" style="margin:4px 0 12px">These apply to every forum, thread and reply, in the club room and the open lounge.</p><div id="rtx"><p class="small muted">Loading…</p></div><div id="rta"></div>';
+    if (!sb) return;
+    sb.rpc('get_rules').then(function (r) {
+      var el = document.getElementById('rtx'); if (!el) return;
+      var text = r.data || '';
+      el.innerHTML = '<div class="card rules-card">' + text.split('\n').filter(function (l) { return l.trim(); }).map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>' +
+        (me.admin ? '<details class="cw" style="margin-top:12px"><summary>Edit the rules</summary><textarea class="field" id="rte" rows="12" maxlength="5000">' + esc(text) + '</textarea><button class="btn btn-gold" id="rts" style="width:100%;margin-top:8px">Save rules</button></details>' : '');
+      var a = document.getElementById('rta');
+      if (!signedIn()) a.innerHTML = '<div style="margin-top:14px">' + needSignIn('Sign in to join the conversation.') + '</div>';
+      else if (me.rulesOk) a.innerHTML = '<p class="small" style="margin-top:14px;color:var(--gold)">✓ You’ve agreed to follow these rules.</p>' + (next ? '<a class="btn btn-gold" style="width:100%" href="' + esc(next) + '">Continue</a>' : '');
+      else {
+        a.innerHTML = '<button class="btn btn-gold" id="rag" style="width:100%;margin-top:14px">I agree to follow the rules</button>';
+        a.querySelector('#rag').addEventListener('click', function () {
+          sb.rpc('accept_rules').then(function (x) {
+            if (x.error) { toast(errText(x.error)); return; }
+            me.rulesOk = true; toast('Thanks! Welcome in.'); location.hash = next || '#/community';
+          });
+        });
+      }
+      var rts = document.getElementById('rts');
+      if (rts) rts.addEventListener('click', function () {
+        sb.rpc('admin_set_rules', { p_rules: document.getElementById('rte').value }).then(function (x) { toast(x.error ? errText(x.error) : 'Rules saved'); if (!x.error) V.rules(q); });
+      });
+    });
+  };
+
+  V.askforum = function (q) {
+    var room = q.room === 'club' && me.member ? 'club' : (q.room === 'club' ? 'club' : 'lounge');
+    if (!signedIn()) { view.innerHTML = '<h1 class="h-page">Ask for a forum</h1><div style="margin-top:14px">' + needSignIn('Sign in to ask for a new forum.') + '</div>'; return; }
+    if (rulesFirst('#/askforum?room=' + room)) return;
+    if (room === 'club' && !me.member) room = 'lounge';
+    view.innerHTML = '<a class="small" href="#/community?tab=' + room + '">‹ Community</a><h1 class="h-page" style="margin-top:6px">Ask for a new forum</h1>' +
+      '<p class="small muted" style="margin:4px 0 12px">Moderators review every request. New forums follow the same <a href="#/rules">community rules</a> as the rest.</p>' +
+      '<form id="aff" style="display:flex;flex-direction:column;gap:8px">' +
+      '<span class="small muted">Where</span><div class="seg" id="afr">' + (me.member ? '<button type="button" data-r="club" aria-selected="' + (room === 'club') + '">' + ICON.lock + 'Club members</button>' : '') +
+      '<button type="button" data-r="lounge" aria-selected="' + (room === 'lounge') + '">Open lounge</button></div>' +
+      '<label class="small muted" for="afn">Forum name</label><input class="field" id="afn" maxlength="60" required placeholder="e.g. Audiobook Corner">' +
+      '<label class="small muted" for="afd">What it’s for</label><input class="field" id="afd" maxlength="200" placeholder="One line that tells people what goes here">' +
+      '<label class="small muted" for="afw">Why the club needs it</label><textarea class="field" id="afw" maxlength="500" rows="3"></textarea>' +
+      '<button class="btn btn-gold">Send request</button></form>';
+    view.querySelector('#afr').addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (!b) return; room = b.getAttribute('data-r'); this.querySelectorAll('[data-r]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); }); });
+    view.querySelector('#aff').addEventListener('submit', function (e) {
+      e.preventDefault();
+      sb.rpc('request_forum', { p_room: room, p_name: view.querySelector('#afn').value, p_description: view.querySelector('#afd').value, p_reason: view.querySelector('#afw').value }).then(function (r) {
+        if (r.error) { toast(errText(r.error)); return; }
+        toast('Request sent to the moderators'); location.hash = '#/community?tab=' + room;
+      });
+    });
+  };
+
+  V.forumedit = function (q) {
+    if (!me.admin) { view.innerHTML = '<div class="empty"><h2>Moderators only</h2><a href="#/community">Back to Community</a></div>'; return; }
+    var id = +q.id || null;
+    function draw(f) {
+      view.innerHTML = '<a class="small" href="' + (id ? '#/forum/' + id : '#/community?tab=' + f.room) + '">‹ Back</a><h1 class="h-page" style="margin-top:6px">' + (id ? 'Edit forum' : 'New forum') + '</h1>' +
+        '<form id="fef" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
+        '<label class="small muted" for="fer">Room</label><select class="field" id="fer"><option value="club"' + (f.room === 'club' ? ' selected' : '') + '>Club members</option><option value="lounge"' + (f.room === 'lounge' ? ' selected' : '') + '>Open lounge</option></select>' +
+        '<label class="small muted" for="fen">Name</label><input class="field" id="fen" maxlength="60" required value="' + esc(f.name || '') + '">' +
+        '<label class="small muted" for="fed">Description</label><input class="field" id="fed" maxlength="200" value="' + esc(f.description || '') + '">' +
+        '<label class="small muted" for="fes">Order (lower shows first)</label><input class="field" id="fes" type="number" value="' + (f.sort == null ? 50 : f.sort) + '">' +
+        '<button class="btn btn-gold">Save forum</button></form>' +
+        (id ? '<button class="btn ' + (f.archived ? 'btn-gold' : 'btn-red') + '" id="fea" style="width:100%;margin-top:12px">' + (f.archived ? 'Reopen forum' : 'Close forum') + '</button><p class="small muted">Closing keeps the threads readable for moderators but stops new posts and hides it from members.</p>' : '');
+      view.querySelector('#fef').addEventListener('submit', function (e) {
+        e.preventDefault();
+        sb.rpc('admin_save_forum', { p_id: id, p_room: view.querySelector('#fer').value, p_name: view.querySelector('#fen').value, p_description: view.querySelector('#fed').value, p_sort: +view.querySelector('#fes').value || 50 }).then(function (r) {
+          if (r.error) { toast(errText(r.error)); return; } toast('Forum saved'); location.hash = '#/forum/' + r.data;
+        });
+      });
+      var fea = view.querySelector('#fea');
+      if (fea) fea.addEventListener('click', function () {
+        if (!f.archived && !confirmInline(fea, 'Tap again to close')) return;
+        sb.rpc('admin_archive_forum', { p_id: id, p_archived: !f.archived }).then(function (r) { toast(r.error ? errText(r.error) : (f.archived ? 'Forum reopened' : 'Forum closed')); location.hash = '#/community?tab=' + f.room; });
+      });
+    }
+    if (!id) { draw({ room: q.room === 'lounge' ? 'lounge' : 'club', sort: 50 }); return; }
+    sb.from('forums').select('id, room, name, description, sort, archived').eq('id', id).then(function (r) { var f = r.data && r.data[0]; if (f) draw(f); else view.innerHTML = '<p class="note">Forum not found.</p>'; });
+  };
+
+  // "Discussions" on a book page.
+  function discussSection(el, key, title) {
+    if (!el || !sb) return;
+    sb.rpc('book_threads', { p_key: key, p_title: title }).then(function (r) {
+      if (!el.isConnected) return;
+      var list = (r.data || []);
+      el.innerHTML = '<div class="section"><div class="row between"><span class="eyebrow">Discussions</span>' +
+        (signedIn() ? '<a class="small" href="#/newthread?book=' + encodeURIComponent(key) + '&bt=' + encodeURIComponent(title) + '">+ Start one</a>' : '') + '</div>' +
+        (list.length ? '<div class="list" style="margin-top:8px">' + list.map(function (t) {
+          return '<a class="card thread-row" href="#/thread/' + t.id + '"><span class="thread-title">' + esc(t.title) + '</span><span class="small muted">' + esc(t.forum_name) + ' · ' + t.reply_count + ' repl' + (t.reply_count === 1 ? 'y' : 'ies') + ' · ' + timeAgo(t.last_activity_at) + '</span></a>';
+        }).join('') + '</div>' : '<p class="small muted" style="margin:6px 0 0">No threads about this book yet.' + (signedIn() ? '' : ' <a href="#/account">Sign in</a> to start one.') + '</p>') + '</div>';
+    });
+  }
 
   /* ---------- moderator tools ---------- */
   V.admin = function () {
     if (!me.admin) { view.innerHTML = '<div class="empty"><h2>Moderators only</h2><a href="#/account">Back to your account</a></div>'; return; }
     view.innerHTML =
       '<div class="row"><a class="icon-btn" href="#/account" aria-label="Back">' + ICON.back + '</a><h1 class="h-page">Moderator tools</h1></div>' +
-      '<div class="section"><span class="eyebrow">Reported posts</span><div id="rq"><p class="small muted">Loading…</p></div></div>' +
+      '<div class="section"><span class="eyebrow">Reported threads &amp; replies</span><div id="rq"><p class="small muted">Loading…</p></div></div>' +
+      '<div class="section"><span class="eyebrow">Forum requests</span><div id="frq"><p class="small muted">Loading…</p></div></div>' +
+      '<div class="section"><span class="eyebrow">Community</span><div class="row" style="gap:8px"><a class="btn btn-ghost" style="flex:1" href="#/rules">Edit the rules</a><a class="btn btn-ghost" style="flex:1" href="#/forumedit">+ New forum</a></div></div>' +
       '<div class="section"><span class="eyebrow">This month\u2019s pick, meetup &amp; theme</span><form id="mf" class="card" style="display:flex;flex-direction:column;gap:8px">' +
       '<label class="small muted" for="mb">Book</label><select class="field" id="mb">' + BOOKS.slice().sort(function (x, y) { return x.title.localeCompare(y.title); }).map(function (bk) { return '<option value="' + esc(bk.id) + '"' + (bk.id === CLUB.currentPickId ? ' selected' : '') + '>' + esc(bk.title) + ' \u2014 ' + esc(bk.author) + '</option>'; }).join('') + '</select>' +
       '<label class="small muted" for="mt">Date &amp; time</label><input class="field" id="mt" type="datetime-local">' +
@@ -988,17 +1256,38 @@
     });
     function loadReports() {
       var el = document.getElementById('rq'); if (!el) return;
-      sb.from('reports').select('id, post_id, reason, created_at, posts(id, body, room, hidden, author_id, profiles(display_name))').eq('resolved', false).order('created_at', { ascending: false }).then(function (r) {
+      Promise.all([sb.rpc('admin_report_queue'), sb.from('reports').select('id, post_id, reason, created_at, posts(id, body, room, hidden, author_id, profiles(display_name))').eq('resolved', false)]).then(function (res) {
         if (!el.isConnected) return;
-        if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
+        var q = res[0].data || [], old = res[1].data || [];
+        if (res[0].error) { el.innerHTML = '<p class="small muted">' + esc(errText(res[0].error)) + '</p>'; return; }
         var byPost = {};
-        r.data.forEach(function (x) { if (!x.posts) return; (byPost[x.post_id] = byPost[x.post_id] || { post: x.posts, n: 0 }).n++; });
-        var items = Object.keys(byPost).map(function (k) { return byPost[k]; });
-        if (!items.length) { el.innerHTML = '<p class="small muted">Nothing to review right now.</p>'; return; }
-        el.innerHTML = items.map(function (it) {
+        old.forEach(function (x) { if (!x.posts) return; (byPost[x.post_id] = byPost[x.post_id] || { post: x.posts, n: 0 }).n++; });
+        var oldItems = Object.keys(byPost).map(function (k) { return byPost[k]; });
+        if (!q.length && !oldItems.length) { el.innerHTML = '<p class="small muted">Nothing to review right now.</p>'; return; }
+        el.innerHTML = q.map(function (it) {
+          var k = it.kind === 'thread' ? 't' : 'r';
+          return '<div class="card" style="margin-bottom:10px;display:flex;flex-direction:column;gap:6px"><span class="small muted">' + (it.kind === 'thread' ? 'Thread' : 'Reply') + ' by ' + esc(it.author_name || 'Reader') + ' · ' + roomName(it.room) + ' › ' + esc(it.forum_name) + ' · ' + it.reports + ' report' + (it.reports > 1 ? 's' : '') + (it.hidden ? ' · hidden' : '') + '</span>' +
+            (it.reasons ? '<span class="small" style="color:#E88">' + esc(it.reasons) + '</span>' : '') +
+            '<a href="#/thread/' + it.thread_id + '" style="font-weight:600">' + esc(it.title) + '</a><span style="font-size:14px;white-space:pre-line">' + esc(String(it.body).slice(0, 400)) + '</span>' +
+            '<div class="row"><button class="btn btn-ghost" style="flex:1" data-' + k + 'keep="' + it.target_id + '">Keep</button><button class="btn btn-red" style="flex:1" data-' + k + 'remove="' + it.target_id + '">Remove</button></div></div>';
+        }).join('') + oldItems.map(function (it) {
           var p = it.post;
           return '<div class="card" style="margin-bottom:10px;display:flex;flex-direction:column;gap:6px"><span class="small muted">' + esc((p.profiles && p.profiles.display_name) || 'Reader') + ' · ' + (p.room === 'club' ? 'Club' : 'Lounge') + ' · ' + it.n + ' report' + (it.n > 1 ? 's' : '') + (p.hidden ? ' · hidden' : '') + '</span>' +
             '<span style="font-size:14px;white-space:pre-line">' + esc(p.body) + '</span><div class="row"><button class="btn btn-ghost" style="flex:1" data-keep="' + p.id + '">Keep post</button><button class="btn btn-red" style="flex:1" data-remove="' + p.id + '">Remove post</button></div></div>';
+        }).join('');
+      });
+    }
+    function loadRequests() {
+      var el = document.getElementById('frq'); if (!el) return;
+      sb.from('forum_requests').select('id, room, name, description, reason, status, created_at, requester:profiles!forum_requests_requester_id_fkey(display_name)').eq('status', 'pending').order('created_at').then(function (r) {
+        if (!el.isConnected) return;
+        if (r.error) { el.innerHTML = '<p class="small muted">' + esc(errText(r.error)) + '</p>'; return; }
+        if (!r.data.length) { el.innerHTML = '<p class="small muted">No requests waiting.</p>'; return; }
+        el.innerHTML = r.data.map(function (x) {
+          return '<div class="card" style="margin-bottom:10px;display:flex;flex-direction:column;gap:6px"><span class="small muted">' + esc((x.requester && x.requester.display_name) || 'Reader') + ' asks for a forum in ' + roomName(x.room) + '</span>' +
+            '<b>' + esc(x.name) + '</b>' + (x.description ? '<span class="small">' + esc(x.description) + '</span>' : '') + (x.reason ? '<span class="small muted">Why: ' + esc(x.reason) + '</span>' : '') +
+            '<label class="sr-only" for="frn' + x.id + '">Note to the member</label><input class="field" id="frn' + x.id + '" maxlength="300" placeholder="Note to the member (optional)">' +
+            '<div class="row"><button class="btn btn-ghost" style="flex:1" data-frno="' + x.id + '">Decline</button><button class="btn btn-gold" style="flex:1" data-fryes="' + x.id + '">Approve &amp; create</button></div></div>';
         }).join('');
       });
     }
@@ -1019,8 +1308,18 @@
         }).join('') + '</ul>';
       });
     }
-    loadReports(); loadMembers(); rotationEditor(document.getElementById('rot'));
+    loadReports(); loadRequests(); loadMembers(); rotationEditor(document.getElementById('rot'));
     view.onclick = function (e) {
+      var g = function (a) { return e.target.closest('[' + a + ']'); };
+      var tk = g('data-tkeep'), tr = g('data-tremove'), rk = g('data-rkeep'), rr = g('data-rremove'), fy = g('data-fryes'), fn = g('data-frno');
+      if (tk) sb.rpc('admin_thread_flags', { p_thread: +tk.getAttribute('data-tkeep'), p_hidden: false }).then(function (r) { toast(r.error ? errText(r.error) : 'Thread kept'); loadReports(); });
+      if (rk) sb.rpc('admin_hide_reply', { p_reply: +rk.getAttribute('data-rkeep'), p_hidden: false }).then(function (r) { toast(r.error ? errText(r.error) : 'Reply kept'); loadReports(); });
+      if (tr) { if (!confirmInline(tr, 'Tap again to remove')) return; sb.from('threads').delete().eq('id', +tr.getAttribute('data-tremove')).then(function (r) { toast(r.error ? errText(r.error) : 'Thread removed'); loadReports(); }); }
+      if (rr) { if (!confirmInline(rr, 'Tap again to remove')) return; sb.from('thread_replies').delete().eq('id', +rr.getAttribute('data-rremove')).then(function (r) { toast(r.error ? errText(r.error) : 'Reply removed'); loadReports(); }); }
+      if (fy || fn) {
+        var rid = +(fy || fn).getAttribute(fy ? 'data-fryes' : 'data-frno'), note = (document.getElementById('frn' + rid) || {}).value || '';
+        sb.rpc('admin_decide_forum_request', { p_id: rid, p_approve: !!fy, p_note: note }).then(function (r) { toast(r.error ? errText(r.error) : (fy ? 'Forum created' : 'Request declined')); loadRequests(); });
+      }
       var keep = e.target.closest('[data-keep]'), rm = e.target.closest('[data-remove]'), mem = e.target.closest('[data-mem]'), mod = e.target.closest('[data-mod]'), loc = e.target.closest('[data-local]'), wr = e.target.closest('[data-writer]');
       if (wr) {
         var wup = wr.getAttribute('data-to') === 'true';
@@ -1651,7 +1950,7 @@
     var h = parseHash(), seg = h.path.split('/').filter(Boolean), name = seg[0] || 'discover';
     var fresh = view.cloneNode(false); view.parentNode.replaceChild(fresh, view); view = fresh; // drop old listeners
     (V[name] || V.discover)(h.q, seg[1]);
-    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', import: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', shelf: 'shelf' }[name] || 'discover';
+    var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', import: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', forum: 'community', thread: 'community', newthread: 'community', rules: 'community', askforum: 'community', forumedit: 'community', shelf: 'shelf' }[name] || 'discover';
     document.querySelectorAll('.tabbar a').forEach(function (a) { var on = a.getAttribute('data-tab') === tab; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
   }
