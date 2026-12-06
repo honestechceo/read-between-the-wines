@@ -118,19 +118,54 @@
   function cover(book, size) {
     return '<span class="cover ' + (size || '') + '" data-cover="' + esc(book.id) + '" role="img" aria-label="Cover of ' + esc(book.title) + '">' + coverArt(book) + '</span>';
   }
-  var coverCache = store('covers') || {};
+  // Real covers: a cover set in the club sheet, then Google Books, then Open Library. Misses are retried after a few days.
+  var coverCache = store('covers2') || {};
+  var COVER_RETRY = 3 * 24 * 3600 * 1000;
+  function sheetCover(b) {
+    var c = String(b.coverOverride || '').trim();
+    if (/^https:\/\//i.test(c)) return c;
+    var isbn = c.replace(/[^0-9Xx]/g, '');
+    return isbn.length === 10 || isbn.length === 13 ? 'https://covers.openlibrary.org/b/isbn/' + isbn + '-L.jpg?default=false' : '';
+  }
+  function gbCover(b) {
+    var q = 'intitle:' + b.title.split(':')[0] + ' inauthor:' + String(b.author).split(/[,&]/)[0].trim().split(' ').slice(-1)[0];
+    return fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=5&q=' + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      var hit = (d.items || []).filter(function (v) { return v.volumeInfo && v.volumeInfo.imageLinks; })[0];
+      if (!hit) return '';
+      var l = hit.volumeInfo.imageLinks;
+      return (l.thumbnail || l.smallThumbnail || '').replace('http://', 'https://').replace('&edge=curl', '');
+    });
+  }
+  function olCover(b) {
+    var url = 'https://openlibrary.org/search.json?limit=1&fields=cover_i&title=' + encodeURIComponent(b.title) + '&author=' + encodeURIComponent(b.author);
+    return fetch(url).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      var c = d.docs && d.docs[0] && d.docs[0].cover_i; return c ? 'https://covers.openlibrary.org/b/id/' + c + '-L.jpg' : '';
+    });
+  }
+  function findCover(b) {
+    var own = sheetCover(b);
+    if (own) return Promise.resolve(own);
+    return gbCover(b).catch(function () { return ''; }).then(function (u) { return u || olCover(b).catch(function () { return ''; }); });
+  }
+  var coverWait = {};
   function loadCovers() {
     var els = view.querySelectorAll('[data-cover]');
     Array.prototype.forEach.call(els, function (el) {
       var b = byId(el.getAttribute('data-cover')); if (!b) return;
-      function put(url) { if (!url) return; var img = new Image(); img.alt = ''; img.onload = function () { el.innerHTML = ''; el.appendChild(img); }; img.src = url; }
-      if (b.id in coverCache) { put(coverCache[b.id]); return; }
-      var url = 'https://openlibrary.org/search.json?limit=1&fields=cover_i&title=' + encodeURIComponent(b.title) + '&author=' + encodeURIComponent(b.author);
-      fetch(url).then(function (r) { return r.json(); }).then(function (d) {
-        var c = d.docs && d.docs[0] && d.docs[0].cover_i;
-        coverCache[b.id] = c ? 'https://covers.openlibrary.org/b/id/' + c + '-M.jpg' : '';
-        store('covers', coverCache); put(coverCache[b.id]);
-      }).catch(function () {});
+      function put(url) {
+        if (!url) return; var img = new Image(); img.alt = '';
+        img.onload = function () { if (img.naturalWidth > 20) { el.innerHTML = ''; el.appendChild(img); } };
+        img.onerror = function () { delete coverCache[b.id]; store('covers2', coverCache); };
+        img.src = url;
+      }
+      var own = sheetCover(b), c = coverCache[b.id];
+      if (own) { put(own); return; }
+      if (c && c.url) { put(c.url); return; }
+      if (c && Date.now() - c.miss < COVER_RETRY) return;
+      (coverWait[b.id] = coverWait[b.id] || findCover(b)).then(function (u) {
+        coverCache[b.id] = u ? { url: u } : { miss: Date.now() }; store('covers2', coverCache);
+        if (el.isConnected) put(u);
+      });
     });
   }
 
@@ -1950,6 +1985,7 @@
     var h = parseHash(), seg = h.path.split('/').filter(Boolean), name = seg[0] || 'discover';
     var fresh = view.cloneNode(false); view.parentNode.replaceChild(fresh, view); view = fresh; // drop old listeners
     (V[name] || V.discover)(h.q, seg[1]);
+    loadCovers(); // any covers drawn straight away
     var tab = { discover: 'discover', tropes: 'discover', search: 'search', book: 'search', ext: 'search', account: 'shelf', admin: 'community', calendar: 'shelf', event: 'shelf', import: 'shelf', blog: 'blog', post: 'blog', write: 'blog', spin: 'community', community: 'community', forum: 'community', thread: 'community', newthread: 'community', rules: 'community', askforum: 'community', forumedit: 'community', shelf: 'shelf' }[name] || 'discover';
     document.querySelectorAll('.tabbar a').forEach(function (a) { var on = a.getAttribute('data-tab') === tab; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
@@ -1992,7 +2028,7 @@
     var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
     function col(name) { return head.findIndex(function (h) { return h.indexOf(name) === 0; }); }
     var C = { title: col('title'), author: col('author'), genre: col('genre'), tropes: col('tropes'), spice: col('spice'), wine: col('wine'),
-      style: col('wine style'), why: col('why this wine'), warn: col('content warnings'), status: col('status') };
+      style: col('wine style'), why: col('why this wine'), warn: col('content warnings'), status: col('status'), cover: col('cover') };
     if (C.title < 0 || C.author < 0) return false;
     var changed = false;
     rows.slice(1).forEach(function (r) {
@@ -2011,6 +2047,7 @@
       b.tropes = tropes.length ? tropes : (b.tropes || []); b.spice = spice;
       b.warnings = v('warn') || b.warnings || 'Not listed yet.';
       b.wine = v('wine') ? { name: v('wine'), style: v('style'), why: v('why') } : (b.wine || suggestWine({ title: title, cats: b.genre, desc: '' }));
+      if (v('cover')) b.coverOverride = v('cover');
       b.motif = b.motif || motifFor(b.genre, b.tropes);
       if (!b.series) b.series = b.genre;
       if (!existing) BOOKS.push(b);
